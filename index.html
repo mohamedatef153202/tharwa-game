@@ -1784,7 +1784,7 @@ function buildCard(sit){
   for(var i=opts.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=opts[i]; opts[i]=opts[j]; opts[j]=t; }
   return {
     id: sit.id, type: sit.type, scale: scale,
-    title: fill(sit.text).slice(0,90),
+    title: fill(sit.text).slice(0,48) + '…',
     body: fill(sit.text),
     opts: opts
   };
@@ -2119,8 +2119,7 @@ function traitsHtml(){
 }
 function cardHtml(card){
   var html = '<div class="card"><div class="card-kicker">موقف '+esc(card.type)+' · كل اختيار 50% نجاح</div>';
-  html += '<div class="card-title">'+esc(card.title)+'</div>';
-  html += '<div class="card-text">'+esc(card.body)+'</div>';
+  html += '<div class="card-text" style="font-size:16px">'+esc(card.body)+'</div>';
   for(var i=0;i<card.opts.length;i++){
     var o = card.opts[i];
     var up = Math.round(state.cash*(o.w.c||0)*card.scale);
