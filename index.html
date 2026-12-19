@@ -249,8 +249,10 @@ function jobInfo(j){
 }
 
 /* أسماء العيلة */
-var MALE_NAMES = ['أحمد','محمود','يوسف','عمر','كريم','حسن','علي','زياد','مالك','سيف'];
-var FEMALE_NAMES = ['ملك','سلمى','نور','مريم','ياسمين','هنا','جنى','ليلى','رنا','شهد'];
+var MALE_NAMES = ['أحمد','محمود','يوسف','عمر','كريم','حسن','علي','زياد','مالك','سيف','مصطفى','إبراهيم','طه','أنس','خالد','شريف','مراد','عادل','سامي','حسام'];
+var FEMALE_NAMES = ['ملك','سلمى','نور','مريم','ياسمين','هنا','جنى','ليلى','رنا','شهد','فاطمة','سارة','دعاء','أميرة','هبة','ريم','منة','آية','إسراء','بسنت'];
+var FAMILY_MALE = ['الحاج عبد الرحمن','الحاج سيد','الحاج محمود','الحاج رجب','الحاج عبده','الحاج شعبان'];
+var FAMILY_FEMALE = ['أمينة','زينب','فاطمة','سعاد','نوال','هدى'];
 
 /* ====================== قوالب بطاقات حسب الفئة ====================== */
 
@@ -547,6 +549,20 @@ var SKILLS = [
  {k:'negotiate', name:'تفاوض', types:['تجارة','مخاطرة','أهل']},
  {k:'marketing', name:'تسويق', types:['فرصة','سمعة','تجارة']},
  {k:'craft', name:'حرفة', types:['صحة','أزمة','تعليم']}
+];
+
+/* ====================== شركات (أسماء وهمية) ====================== */
+var COMPANIES = [
+ {name:'بنك النيل التجاري', val:180000, inc:620, cost:260},
+ {name:'مجموعة أوريكس القابضة', val:420000, inc:1500, cost:600},
+ {name:'سمارت لوجستيك للشحن', val:95000, inc:380, cost:150},
+ {name:'دلتا للأغذية والتصنيع', val:260000, inc:980, cost:420},
+ {name:'مصانع الأهرام للأسمنت', val:700000, inc:2600, cost:1100},
+ {name:'أوريكس تليكوم', val:1200000, inc:4200, cost:1800},
+ {name:'النخبة للتأمين', val:520000, inc:1900, cost:700},
+ {name:'مينا للشحن البحري', val:900000, inc:3100, cost:1300},
+ {name:'صحراء للطاقة المتجددة', val:1500000, inc:5200, cost:2100},
+ {name:'نورث ستار تكنولوجيز', val:2600000, inc:8800, cost:3600}
 ];
 
 /* ====================== بنك المواقف ======================
@@ -1468,7 +1484,7 @@ var TIERS = [
 var app = document.getElementById('app');
 var state = null;
 var absenceLines = [];
-var ui = {age:'young', tab:'game'};
+var ui = {age:'young', tab:'game', gender:null, pending:null};
 var DEV = {phase:null};
 
 (function parseDev(){
@@ -1560,12 +1576,13 @@ function addLog(text){
   if(state.log.length>40) state.log.length=40;
 }
 function makeOrigin(){
-  var f = pick(MALE_NAMES), m = pick(FEMALE_NAMES), sib = pick(MALE_NAMES);
+  var f = pick(FAMILY_MALE), m = pick(FAMILY_FEMALE), sib = pick(MALE_NAMES);
   return {
     rel: 55, support: 0, need: 600, house: false,
-    father: {name:'الحاج '+f, age: Math.round(rnd(48,60)), health: 65},
-    mother: {name:'أم '+f, age: Math.round(rnd(42,55)), health: 65},
-    siblings: [{name: sib, role:'أخ', age: Math.round(rnd(12,20))}]
+    father: {name:f, age: Math.round(rnd(45,62)), health: Math.round(rnd(50,80))},
+    mother: {name:m, age: Math.round(rnd(40,55)), health: Math.round(rnd(50,80))},
+    siblings: [{name: sib, role:'أخ', age: Math.round(rnd(10,22))},
+               {name: pick(FEMALE_NAMES), role:'أخت', age: Math.round(rnd(8,20))}]
   };
 }
 function originLevel(){
@@ -1581,13 +1598,13 @@ function originLabel(){
   var names=['عيلة فقيرة جدًا','عيلة فقيرة','عيلة متوسطة','عيلة مرتاحة','عيلة غنية','عيلة غنية جدًا'];
   return names[originLevel()];
 }
-function newState(ageId, jobObj){
+function newState(ageId, jobObj, name, origin){
   var a = AGES[ageId] || AGES.young;
   var cap = Math.max(100, Math.round(jobObj.capital * a.mulCap));
   return {
-    v:3, age:ageId, job:jobObj, cash:cap, daysPlayed:0,
+    v:3, age:ageId, job:jobObj, name:(name||'محمد'), cash:cap, daysPlayed:0,
     traits:{risk:50, wisdom:50, rep:50, family:50, greed:50},
-    origin: makeOrigin(),
+    origin: origin || makeOrigin(),
     skills: {lang:0, business:0, negotiate:0, marketing:0, craft:0},
     cert: {score:0, passed:false, attempts:0},
     assets:[], family:[], seen:[], debt:0, lastSettle:Date.now(), bankrupt:false, day:todayKey(), lastSeen:Date.now(),
@@ -1970,6 +1987,36 @@ function takeExam(){
   }
   saveState(); render();
 }
+function buyStake(ci, pct){
+  var c=COMPANIES[ci]; if(!c) return;
+  var price=Math.round(c.val*pct);
+  if(state.cash<price){ alert('محتاج '+fmt(price)+' ج.م لشراء '+Math.round(pct*100)+'% من '+c.name+'.'); return; }
+  if(!confirm('هتشتري '+Math.round(pct*100)+'% من '+c.name+' بـ '+fmt(price)+' ج.م؟')) return;
+  state.cash -= price;
+  state.assets.push({key:'co_'+ci, name:c.name+' ('+Math.round(pct*100)+'%)', level:1,
+    value:price, inc:Math.round(c.inc*pct), cost:0, vol:.09, broken:false, employees:0, kind:'company', stake:Math.round(pct*100)});
+  addLog('اشتريت '+Math.round(pct*100)+'% من '+c.name+' بـ '+fmt(price)+' ج.م.');
+  saveState(); render();
+}
+function buyCompany(ci){
+  var c=COMPANIES[ci]; if(!c) return;
+  if(state.cash<c.val){ alert('محتاج '+fmt(c.val)+' ج.م لشراء الشركة كاملة.'); return; }
+  if(!confirm('هتشتري '+c.name+' كاملة بـ '+fmt(c.val)+' ج.م؟')) return;
+  state.cash -= c.val;
+  state.assets.push({key:'co_'+ci, name:c.name, level:1, value:c.val,
+    inc:c.inc, cost:c.cost, vol:.07, broken:false, employees:0, kind:'company', stake:100, owned:true});
+  addLog('اشتريت شركة '+c.name+' بـ '+fmt(c.val)+' ج.م.');
+  saveState(); render();
+}
+function renameCompany(i){
+  var a=state.assets[i]; if(!a || !a.owned) return;
+  var nn=window.prompt('اكتب الاسم الجديد للشركة:', a.name);
+  if(!nn) return;
+  nn=String(nn).slice(0,40);
+  addLog('غيّرت اسم الشركة من '+a.name+' لـ '+nn+'.');
+  a.name=nn;
+  saveState(); render();
+}
 function takeLoan(){
   var amount=Math.max(2000, Math.round(wealth()*0.3));
   if(!confirm('قرض '+fmt(amount)+' ج.م بفايدة 1.2% يومي. تمام؟')) return;
@@ -2015,35 +2062,58 @@ function restart(){
 function render(){ if(!state){ renderStart(); return; } renderGame(); }
 
 /* ---------- واجهة البداية ---------- */
+function generateCharacter(gender){
+  var name = gender==='girl' ? pick(FEMALE_NAMES) : pick(MALE_NAMES);
+  var ageId = Math.random()<0.2 ? 'child' : 'young';
+  var origin = makeOrigin();
+  origin.rel = Math.round(rnd(45,65));
+  var pool = JOBS.slice();
+  var jobs = [];
+  while(jobs.length<4 && pool.length){ jobs.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]); }
+  return {gender:gender, name:name, ageId:ageId, origin:origin, jobs:jobs};
+}
 function renderStart(){
   var saved = loadState();
   var html = '<div class="hero"><div class="logo">ثراء</div>';
   html += '<div class="tagline">من تاجر صغير… لأغنى رجل في العالم</div>';
-  html += '<div class="hint">بتبدأ شاب من عيلة فقيرة، وأهلك شخصيات في اللعبة (أب وأم وأخ) ليهم مطالب ومصاريف. '
-        + 'هدفك تطلّعهم من الفقر وتوصل لأغنى رجل في العالم. '
-        + 'اللعبة ماشية على ساعة جهازك: السوق 10:00–14:30، وقرارات الليل 20:00–02:00. '
-        + 'كل موقف 4 اختيارات وكل اختيار نسبة نجاحه 50%. تقدمك بيتحفظ على جهازك من غير حساب ولا نت.</div></div>';
+  html += '<div class="hint">بتبدأ من عيلة فقيرة في مصر، وأهلك شخصيات في اللعبة. '
+        + 'السوق بيفتح 10:00 ويقفل 14:30، وقرارات الليل 20:00–02:00 حسب ساعة جهازك. '
+        + 'كل موقف 4 اختيارات، وكل اختيار نسبة نجاحه حوالي 50%. تقدمك محفوظ على جهازك.</div></div>';
   if(saved){
     var w = saved.cash;
     for(var a=0;a<(saved.assets||[]).length;a++) w += saved.assets[a].value;
-    html += '<button class="resume" onclick="__resume()">كمّل من حيث ما وقفت — '+esc(saved.job.name)
+    html += '<button class="resume" onclick="__resume()">كمّل من حيث ما وقفت — '+esc(saved.name||'')+' · '+esc(saved.job.name)
           + ' · <span dir="ltr">'+fmt(w)+'</span> ج.م ثروة</button>';
   }
-  html += '<div class="jobs-title">1) عندك كام سنة؟</div><div class="ages">';
-  var keys=['child','young','old'];
-  for(var i=0;i<keys.length;i++){
-    var ag = AGES[keys[i]];
-    html += '<button class="age-card'+(ui.age===keys[i]?' on':'')+'" onclick="__pickAge(\''+ag.id+'\')">';
-    html += '<div class="age-emoji">'+ag.emoji+'</div><div class="age-name">'+ag.name+'</div>';
-    html += '<div class="age-desc">'+esc(ag.desc)+'</div></button>';
+  if(!ui.pending){
+    html += '<div class="jobs-title">اختار الجنس وابدأ</div><div class="ages">';
+    html += '<button class="age-card" onclick="__gender(\'boy\')"><div class="age-emoji">👦</div>'
+          + '<div class="age-name">ولد</div><div class="age-desc">هتتولد بشخصية جديدة: اسم وعمر وعيلة، والباقي بيتولد لوحده.</div></button>';
+    html += '<button class="age-card" onclick="__gender(\'girl\')"><div class="age-emoji">👧</div>'
+          + '<div class="age-name">بنت</div><div class="age-desc">هتتولد بشخصية جديدة: اسم وعمر وعيلة، والباقي بيتولد لوحده.</div></button>';
+    html += '</div>';
+    html += '<div class="foot">نسخة 1 · اتعملت مخصوص ليك</div>';
+    app.innerHTML = html;
+    return;
   }
+  var p = ui.pending;
+  var ag = AGES[p.ageId];
+  html += '<div class="job"><div class="job-top"><div class="job-name">شخصيتك: '+esc(p.name)+'</div>'
+        + '<span class="badge dark">'+ag.name+'</span></div>';
+  html += '<div class="badges"><span class="badge">عيلة فقيرة</span>'
+        + '<span class="badge">البر: '+Math.round(p.origin.rel)+'</span>'
+        + '<span class="badge dark">'+esc(p.origin.father.name)+' · '+esc(p.origin.mother.name)+'</span></div>';
+  html += '<div class="small muted">أبوك '+esc(p.origin.father.name)+'، أمك '+esc(p.origin.mother.name)
+        + '، وإخواتك: '+esc(p.origin.siblings.map(function(x){return x.name+' ('+x.role+')';}).join('، '))
+        + '. مصروفهم الشهري '+fmt(p.origin.need)+' ج.م وعليك تساعدهم.</div>';
+  html += '<button class="btn ghost" style="margin-top:10px" onclick="__gender(\''+p.gender+'\')">شخصية تانية (توليد جديد)</button>';
   html += '</div>';
-  html += '<div class="jobs-title">2) اختار وظيفتك</div>';
-  for(var j=0;j<JOBS.length;j++){
-    var info = jobInfo(JOBS[j]);
-    html += jobCardHtml(JOBS[j].name, JOBS[j].emoji, info, "__startJob('"+JOBS[j].id+"')");
+  html += '<div class="jobs-title">اختار وظيفتك</div>';
+  for(var j=0;j<p.jobs.length;j++){
+    var info = jobInfo(p.jobs[j]);
+    html += jobCardHtml(p.jobs[j].name, p.jobs[j].emoji, info, "__startJob('"+p.jobs[j].id+"')");
   }
-  html += '<div class="jobs-title">3) أو اكتب وظيفتك بنفسك</div>';
+  html += '<div class="jobs-title">أو اكتب وظيفتك بنفسك</div>';
   html += '<div class="job"><div class="small muted" style="margin-bottom:8px">اكتب وظيفتك بأي صيغة '
         + '(نجار، مدرس رياضيات، سواق توك توك، صيدلي…). هنصنّفها ونبني عليها رأس المال والدخل والمواقف.</div>';
   html += '<input id="customJob" class="inp" placeholder="اكتب وظيفتك هنا" maxlength="40">';
@@ -2240,6 +2310,7 @@ function assetsTabHtml(){
     if(a.level<MAX_LEVEL) html += '<button class="btn ghost small-btn" onclick="__upgrade('+i+')">طوّر ('+fmt(Math.round(a.value*0.6))+')</button>';
     if((a.employees||0)<MAX_EMP) html += '<button class="btn ghost small-btn" onclick="__hire('+i+')">وظّف</button>';
     if(a.employees) html += '<button class="btn ghost small-btn" onclick="__fire('+i+')">اطرد موظف</button>';
+    if(a.owned) html += '<button class="btn ghost small-btn" onclick="__rename('+i+')">غيّر الاسم</button>';
     html += '<button class="btn ghost small-btn" onclick="__sell('+i+')">بيع</button>';
     html += '</div></div>';
   }
@@ -2254,6 +2325,18 @@ function assetsTabHtml(){
           + '<button class="btn small-btn" onclick="__buy(\''+d.k+'\')">اشتري</button></div></div>';
   }
   html += '<div class="small muted" style="margin-top:8px">الأصول الغالية زي الشقة والورشة دخلها أعلى بس محتاجة رأس مال أكبر.</div></div>';
+  html += '<div class="panel"><h3>سوق الشركات</h3>';
+  for(var ci=0;ci<COMPANIES.length;ci++){
+    var c=COMPANIES[ci];
+    html += '<div class="asset"><div><div class="asset-name">'+esc(c.name)+'</div>'
+          + '<div class="small muted">تقييم '+fmt(c.val)+' ج.م · دخل '+fmt(c.inc)+' ج.م/يوم · مصاريف '+fmt(c.cost)+'</div></div></div>';
+    html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px">'
+          + '<button class="btn ghost small-btn" onclick="__stake('+ci+',0.1)">حصة 10% ('+fmt(Math.round(c.val*0.1))+')</button>'
+          + '<button class="btn ghost small-btn" onclick="__stake('+ci+',0.25)">حصة 25% ('+fmt(Math.round(c.val*0.25))+')</button>'
+          + '<button class="btn small-btn" onclick="__own('+ci+')">اشتري الشركة كاملة ('+fmt(c.val)+')</button>'
+          + '</div>';
+  }
+  html += '<div class="small muted">الشركات اللي بتمتلكها بتدر دخل وليها موظفين ومصاريف، وتقدر تغيّر اسمها.</div></div>';
   if(state.debt>0){
     html += '<div class="panel"><h3>دينك</h3><div class="kv"><span>إجمالي الدين</span><b dir="ltr">'
           + fmt(state.debt)+' ج.م</b></div><div class="small muted">الفايدة 1.2% يومي، وبيتسدد تلقائيًا من الدخل.</div></div>';
@@ -2378,14 +2461,17 @@ function closeAbsence(){
 
 /* ---------- أحداث ---------- */
 function pickAge(id){ ui.age=id; renderStart(); }
+function chooseGender(g){ ui.pending = generateCharacter(g); ui.gender=g; renderStart(); }
 function startJob(id){
   var j=null;
   for(var i=0;i<JOBS.length;i++){ if(JOBS[i].id===id) j=JOBS[i]; }
   if(!j) return;
   var info = jobInfo(j);
   info.cat = j.cat; info.custom=false;
-  state = newState(ui.age, info);
-  addLog('بدأت كـ '+info.name+' ('+AGES[ui.age].name+') بـ '+fmt(state.cash)+' ج.م.');
+  var p = ui.pending || generateCharacter('boy');
+  ui.age = p.ageId;
+  state = newState(p.ageId, info, p.name, p.origin);
+  addLog('بدأت كـ '+info.name+' ('+AGES[p.ageId].name+') بـ '+fmt(state.cash)+' ج.م.');
   saveState(); render(); window.scrollTo(0,0);
 }
 function customJob(){
@@ -2418,8 +2504,10 @@ function startCustom(){
   var info = window.__pendingCustom;
   if(!info) return;
   closeAbsence();
-  state = newState(ui.age, info);
-  addLog('بدأت كـ '+info.name+' ('+AGES[ui.age].name+') بـ '+fmt(state.cash)+' ج.م.');
+  var p = ui.pending || generateCharacter('boy');
+  ui.age = p.ageId;
+  state = newState(p.ageId, info, p.name, p.origin);
+  addLog('بدأت كـ '+info.name+' ('+AGES[p.ageId].name+') بـ '+fmt(state.cash)+' ج.م.');
   saveState(); render(); window.scrollTo(0,0);
 }
 function resumeGame(){
@@ -2450,6 +2538,7 @@ function tick(){
 }
 
 window.__pickAge=pickAge;
+window.__gender=chooseGender;
 window.__startJob=startJob;
 window.__customJob=customJob;
 window.__startCustom=startCustom;
@@ -2463,6 +2552,9 @@ window.__repair=repairAsset;
 window.__hire=hireEmp;
 window.__fire=fireEmp;
 window.__loan=takeLoan;
+window.__stake=buyStake;
+window.__own=buyCompany;
+window.__rename=renameCompany;
 window.__learn=learnSkill;
 window.__exam=takeExam;
 window.__help=helpFamily;
