@@ -524,13 +524,29 @@ var KID_NIGHT = [
   ]}
 ];
 
+/* ====================== الأصول ====================== */
+var ASSETS = [
+ {k:'shares', name:'أسهم في شركة', price:3000, inc:25, cost:0, vol:.10},
+ {k:'gold', name:'سبائك دهب', price:5000, inc:0, cost:0, vol:.04},
+ {k:'farm', name:'أرض زراعية', price:15000, inc:230, cost:60, vol:.05},
+ {k:'poultry', name:'مزرعة دواجن', price:8000, inc:190, cost:90, vol:.10},
+ {k:'shop', name:'محل صغير', price:25000, inc:430, cost:120, vol:.06},
+ {k:'flat', name:'شقة للإيجار', price:60000, inc:760, cost:150, vol:.03},
+ {k:'truck', name:'عربية نقل', price:20000, inc:360, cost:150, vol:.08},
+ {k:'workshop', name:'ورشة', price:35000, inc:570, cost:200, vol:.06}
+];
+var EMP_SALARY = 90;
+var EMP_BONUS = 0.25;
+var MAX_EMP = 3;
+var MAX_LEVEL = 3;
+
 /* ====================== بنك المواقف ======================
    sit(type, minTier, rare, text, [4 خيارات])
    o(عنوان, مخاطرة, مكسب%, خسارة%, نص نجاح, نص فشل, أصل%)
    ============================================================ */
 var BANK = [];
-function o(l,r,wp,lp,wt,lt,ap){
-  return {l:l, r:r, w:{c:wp, t:wt, a:(ap||0)}, f:{c:lp, t:lt}};
+function o(l,r,wp,lp,wt,lt,ap,rel){
+  return {l:l, r:r, rel:(rel||0), w:{c:wp, t:wt, a:(ap||0)}, f:{c:lp, t:lt}};
 }
 function sit(type,min,rare,text,opts){
   BANK.push({id:'s'+(BANK.length+1), type:type, min:min, rare:!!rare, text:text, opts:opts});
@@ -1309,6 +1325,117 @@ var SWAP = {
            'صحتك مستقرة.','مفيش تحسن.')}
 };
 
+/* ---------- أهل ---------- */
+sit('أهل',0,0,
+ '{father} محتاج فلوس لإيجار البيت الشهر ده، والمالك هيزوّغهم لو متدفعش.',
+ [o('ادفع الإيجار كله','low',.05,-.10,
+    'دفعت الإيجار وأهلك ارتاحوا.','دفعت، بس المبلغ كان كبير عليك.',0,6),
+  o('ادفع نص الإيجار','low',.02,-.05,
+    'ساعدت بالنص واتصرفوا.','النص مكانش كفاية.',0,3),
+  o('قولهم يدبروا نفسهم','none',0,0,
+    'اتصرفوا لوحدهم.','اتزنقوا وانت قاعد.',0,-5),
+  o('ادفع وخد منهم وعد بالسداد','med',.10,-.05,
+    'دفعت ووعدوك بالسداد.','دفعت وانت عارف إنهم مش هيسددوا.',0,2)]);
+
+sit('أهل',0,0,
+ '{mother} تعبانة ومحتاجة دكتور وتحاليل، والمصاريف مش بسيطة.',
+ [o('ادفع العلاج كامل','low',.10,-.15,
+    'اتعالجت وخفت، ودعيت لك.','المصاريف كانت كبيرة، بس عملت اللي عليك.',0,7),
+  o('ادفع الكشف بس','low',.05,-.08,
+    'الكشف ساعد في الأول.','لسه محتاجة تحاليل.',0,4),
+  o('خدها مستشفى حكومي','low',.05,-.05,
+    'اتعالجت ببلاش تقريبًا.','الانتظار كان طويل.',0,3),
+  o('أجّل الموضوع','none',0,0,
+    'خفت لوحدها بعدين.','تعبها زاد وانت اتأخرت.',0,-6)]);
+
+sit('أهل',0,0,
+ '{sibling} محتاج مصاريف جامعة/مدرسة، وأهلك مش قادرين.',
+ [o('ادفع المصاريف كلها','low',.10,-.12,
+    'خلص تعليمه وبقى يساعدك بعدين.','المصاريف تقلت عليك.',0,7),
+  o('ادفع جزء','low',.05,-.06,
+    'ساعدت في الجزء اللي قدرت عليه.','لسه ناقص.',0,4),
+  o('خليه يشتغل ويصرف على نفسه','low',.05,-.03,
+    'اتعلم يعتمد على نفسه.','ساب التعليم.',0,-2),
+  o('قولهم مش قادر','none',0,0,
+    'دبّروا حاجة تانية.','اتحرم من التعليم.',0,-5)]);
+
+sit('أهل',0,0,
+ '{father} عايز يفتح كشك صغير جنب البيت وعايز رأس مال.',
+ [o('اديله رأس مال كامل','med',.30,-.15,
+    'الكشك نجح وبقى مصدر دخل للعيلة.','الكشك فشل والفلوس ضاعت.',.4,6),
+  o('اديله مبلغ صغير','low',.12,-.06,
+    'الكشك بدأ صغير.','المبلغ مكانش كفاية.',0,3),
+  o('ساعده يلاقي شغل بدل الكشك','low',.05,0,
+    'لقى شغل ثابت.','مفيش شغل مناسب.',0,2),
+  o('ارفض','none',0,0,
+    'حافظت على فلوسك.','زعل منك.',0,-4)]);
+
+sit('أهل',1,0,
+ 'قدامك اختيار: تستثمر فلوس في نفسك (كورس/مشروع) ولا تساعد أهلك بيها.',
+ [o('استثمر في نفسك','med',.35,-.15,
+    'الاستثمار في نفسك رفع دخلك.','الفلوس ضاعت والنتيجة ضعيفة.',0,-3),
+  o('ساعد أهلك','low',.05,-.08,
+    'أهلك ارتاحوا ودعوا لك.','الفرصة الاستثمارية راحت.',0,5),
+  o('اقسم المبلغ نصين','low',.15,-.05,
+    'وازنت بين الاتنين.','مكفيش ولا واحد.',0,2),
+  o('متلمسش الفلوس','none',0,0,
+    'حافظت على فلوسك.','مفيش حاجة اتقدمت.',0,0)]);
+
+sit('أهل',0,0,
+ '{sibling} عايز يشتغل معاك وياخد مكان في شغلك.',
+ [o('خده معاك وعلّمه','low',.20,0,
+    'بقى سند ليك.','الشغل اتلخبط بينكم.',0,6),
+  o('خليه يبدأ من تحت','low',.15,-.02,
+    'اتعلم الشغل من الأول.','زهق وساب.',0,4),
+  o('ساعده يلاقي شغل عند حد تاني','low',.10,0,
+    'اشتغل بره واتعلم.','حس إنك بتبعده.',0,2),
+  o('ارفض','none',0,0,
+    'حافظت على شغلك.','زعل منك.',0,-3)]);
+
+sit('أهل',1,0,
+ '{father} تعب ومحتاج عملية، والتكلفة كبيرة.',
+ [o('اعمل العملية','low',.25,-.25,
+    'العملية نجحت وأبوك بقى أحسن.','التكلفة كانت كبيرة أوي.',0,9),
+  o('اعمل العملية بالقرض','med',.25,-.30,
+    'عملت العملية واتدينت.','القرض تقل عليك.',0,8),
+  o('دوّر على مستشفى أرخص','low',.10,-.10,
+    'لقيت بديل أرخص.','الخدمة كانت أقل.',0,5),
+  o('استنى شوية','none',0,0,
+    'حالته اتحسنت لوحدها.','حالته اتأخرت.',0,-7)]);
+
+sit('أهل',1,0,
+ 'أهلك عايزين تبني لهم بيت في البلد بدل الإيجار.',
+ [o('ابني لهم البيت كامل','med',.35,-.25,
+    'بقى عندهم بيت ملكهم، وده أكبر حاجة عملتها ليهم.','البناء كلف أكتر من المتوقع.',.5,12),
+  o('ساعد في جزء من التكاليف','low',.10,-.08,
+    'ساعدت في البناء.','لسه محتاجين.',0,6),
+  o('ساعدهم في الإيجار بس','low',.03,-.04,
+    'الإيجار اتغطى.','مفيش بيت.',0,3),
+  o('مش دلوقتي','none',0,0,
+    'حافظت على فلوسك.','زعلوا منك.',0,-4)]);
+
+sit('أهل',0,0,
+ '{mother} بتشتكي إنك بعيد عنهم ومش بتزورهم.',
+ [o('روح زورهم كل أسبوع','low',.05,-.02,
+    'العلاقة رجعت قوية.','الوقت ضاع على حساب الشغل.',0,6),
+  o('روح مرة في الشهر','low',.03,-.01,
+    'اتعودوا على الزيارة.','لسه زعلانين.',0,3),
+  o('ابعت فلوس بدل الزيارة','none',0,0,
+    'الفلوس ساعدت.','حسوا إنك بتشتريهم.',0,-2),
+  o('مش فاضي','none',0,0,
+    'شغلك كمل.','العلاقة بقت أبرد.',0,-5)]);
+
+sit('أهل',2,0,
+ 'واحد من أهل الحتة عايز يورّطك في شغل مش نظيف، وأهلك خايفين عليك.',
+ [o('ابعد عن الطريق ده','low',.05,0,
+    'أهلك ارتاحوا عليك.','الفلوس السريعة فاتتك.',0,7),
+  o('ادخل بفلوس صغيرة','high',.35,-.40,
+    'كسبت شوية وخرجت.','دخلت في مشكلة.',0,-6),
+  o('اسمع كلام أهلك واسيب الشغل ده خالص','none',0,0,
+    'حافظت على نفسك وسمعتهم.','الفرصة راحت.',0,8),
+  o('كمل ومتقولش لحد','high',.25,-.45,
+    'محدش عرف.','أهلك عرفوا وزعلوا.',0,-8)]);
+
 (function(){
 'use strict';
 
@@ -1406,8 +1533,12 @@ function loadState(){
     if(!s || !s.job || !s.age) return null;
     if(!s.assets) s.assets=[];
     if(!s.family) s.family=[];
+    if(!s.origin) s.origin=makeOrigin();
     if(!s.log) s.log=[];
     if(!s.seen) s.seen=[];
+    if(s.debt===undefined) s.debt=0;
+    if(!s.lastSettle) s.lastSettle=Date.now();
+    if(s.bankrupt===undefined) s.bankrupt=false;
     if(!s.traits) s.traits={risk:50,wisdom:50,rep:50,family:50,greed:50};
     if(!s.decisions) s.decisions={market:3,night:2};
     return s;
@@ -1417,83 +1548,154 @@ function addLog(text){
   state.log.unshift({t:timeStr(minutesOfDay(new Date())), text:text});
   if(state.log.length>40) state.log.length=40;
 }
+function makeOrigin(){
+  var f = pick(MALE_NAMES), m = pick(FEMALE_NAMES), sib = pick(MALE_NAMES);
+  return {
+    rel: 55, support: 0, need: 600, house: false,
+    father: {name:'الحاج '+f, age: Math.round(rnd(48,60)), health: 65},
+    mother: {name:'أم '+f, age: Math.round(rnd(42,55)), health: 65},
+    siblings: [{name: sib, role:'أخ', age: Math.round(rnd(12,20))}]
+  };
+}
+function originLevel(){
+  var sup = state.origin ? state.origin.support : 0;
+  if(sup>=500000) return 5;
+  if(sup>=150000) return 4;
+  if(sup>=40000) return 3;
+  if(sup>=10000) return 2;
+  if(sup>=2000) return 1;
+  return 0;
+}
+function originLabel(){
+  var names=['عيلة فقيرة جدًا','عيلة فقيرة','عيلة متوسطة','عيلة مرتاحة','عيلة غنية','عيلة غنية جدًا'];
+  return names[originLevel()];
+}
 function newState(ageId, jobObj){
   var a = AGES[ageId] || AGES.young;
   var cap = Math.max(100, Math.round(jobObj.capital * a.mulCap));
   return {
     v:3, age:ageId, job:jobObj, cash:cap, daysPlayed:0,
     traits:{risk:50, wisdom:50, rep:50, family:50, greed:50},
-    assets:[], family:[], seen:[], day:todayKey(), lastSeen:Date.now(),
+    origin: makeOrigin(),
+    assets:[], family:[], seen:[], debt:0, lastSettle:Date.now(), bankrupt:false, day:todayKey(), lastSeen:Date.now(),
     decisions:{market:a.market, night:a.night},
     current:null, result:null, log:[]
   };
 }
 
-/* ---------- مرور الوقت ---------- */
-function processElapsed(){
-  absenceLines = [];
-  var today = todayKey();
-  if(state.day !== today){
-    var d1 = new Date(state.day+'T00:00:00'), d2 = new Date(today+'T00:00:00');
-    var days = Math.round((d2-d1)/86400000);
-    if(days>0){
-      days = Math.min(days, 60);
-      var income=0, beforeA=assetsValue();
-      for(var i=0;i<days;i++){
-        state.daysPlayed++;
-        var inc = dailyIncome();
-        state.cash += inc; income += inc;
-        for(var k=0;k<state.assets.length;k++){
-          var as=state.assets[k];
-          as.value = Math.max(0, Math.round(as.value*(1+(Math.random()*2-1)*as.vol)));
-        }
-        ageFamilyOneDay();
-        if(state.daysPlayed % MONTH_DAYS === 0) payMonthly();
-      }
-      state.day = today;
-      state.decisions = {market:decisionsCap('market'), night:decisionsCap('night')};
-      state.current = null;
-      var afterA = assetsValue();
-      absenceLines.push('عدّى '+days+' يوم وانت بعيد.');
-      absenceLines.push('دخل شغلك في الفترة دي: '+fmt(income)+' ج.م.');
-      if(state.assets.length && beforeA>0){
-        var d=afterA-beforeA;
-        absenceLines.push('أصولك ومشاريعك اتغيرت: '+(d>=0?'+':'')+fmt(d)+' ج.م.');
-      }
-      if(Math.random()<.6) absenceLines.push('فيه فرصة فاتتك وانت غايب، وواحد تاني خدها.');
-      addLog('أيام عدّت: دخل '+fmt(income)+' ج.م.');
-    }
-  } else {
-    var hrs = (Date.now()-(state.lastSeen||Date.now()))/3600000;
-    if(hrs>=6 && state.assets.length){
-      var b=assetsValue();
-      for(var q=0;q<state.assets.length;q++){
-        var a2=state.assets[q];
-        a2.value = Math.max(0, Math.round(a2.value*(1+(Math.random()*2-1)*a2.vol)));
-      }
-      var af=assetsValue();
-      absenceLines.push('وانت غايب السوق اتحرك: أصولك '+(af>=b?'طلعت ':'نزلت ')+fmt(Math.abs(af-b))+' ج.م.');
-    }
-  }
+/* ---------- التسوية الزمنية ---------- */
+function totalEmployees(){
+  var t=0;
+  for(var i=0;i<state.assets.length;i++) t += (state.assets[i].employees||0);
+  return t;
 }
-function ageFamilyOneDay(){
-  for(var i=0;i<state.family.length;i++){
-    var m=state.family[i];
-    m.frac = (m.frac||0) + (m.role==='زوجة' ? 1/60 : 1/4);
-    if(m.frac>=1){ m.age += Math.floor(m.frac); m.frac -= Math.floor(m.frac); }
+function assetIncomeTotal(){
+  var t=0;
+  for(var i=0;i<state.assets.length;i++){
+    var a=state.assets[i];
+    if(a.broken) continue;
+    t += a.inc * (1+0.5*(a.level-1)) * (1+EMP_BONUS*(a.employees||0));
   }
+  return Math.round(t);
 }
-function payMonthly(){
-  var e = monthlyExpense();
-  if(e>0){
-    state.cash = Math.max(0, state.cash - e);
-    addLog('مصروف العيلة الشهري: '+fmt(e)+' ج.م.');
-    absenceLines.push('مصروف العيلة الشهري: '+fmt(e)+' ج.م.');
+function assetCostTotal(){
+  var t=0;
+  for(var i=0;i<state.assets.length;i++){ if(!state.assets[i].broken) t += state.assets[i].cost; }
+  return Math.round(t);
+}
+function settle(){
+  var now = Date.now();
+  var last = state.lastSettle || now;
+  var hours = (now-last)/3600000;
+  if(hours < 0.25) return;
+  hours = Math.min(hours, 24*120);
+  var days = hours/24;
+  var lines = [];
+
+  var jobInc = Math.round(dailyIncome()*days);
+  if(jobInc>0){ state.cash += jobInc; lines.push('دخل شغلك: +'+fmt(jobInc)+' ج.م'); }
+
+  var inc=0, cost=0, brokenNow=[];
+  for(var i=0;i<state.assets.length;i++){
+    var a=state.assets[i];
+    if(a.broken) continue;
+    var mult=(1+0.5*(a.level-1))*(1+EMP_BONUS*(a.employees||0));
+    inc += Math.round(a.inc*mult*days);
+    cost += Math.round(a.cost*days);
+    var drift = 1 + (Math.random()*2-1)*a.vol*Math.sqrt(days);
+    a.value = Math.max(0, Math.round(a.value*drift));
+    if(Math.random() < 0.02*a.vol*10*days){
+      a.broken = true; brokenNow.push(a.name);
+    }
   }
+  if(inc){ state.cash += inc; lines.push('دخل الأصول والمشاريع: +'+fmt(inc)+' ج.م'); }
+  if(cost){ state.cash -= cost; lines.push('مصاريف تشغيل الأصول: -'+fmt(cost)+' ج.م'); }
+  if(brokenNow.length) lines.push('أصول باظت ومحتاجة تصليح: '+brokenNow.join('، '));
+
+  var emp = totalEmployees();
+  var salaries = Math.round(emp*EMP_SALARY*days);
+  if(salaries){ state.cash -= salaries; lines.push('رواتب الموظفين ('+emp+'): -'+fmt(salaries)+' ج.م'); }
+
+  var fam = Math.round(monthlyExpense()/30*days);
+  if(fam){ state.cash -= fam; lines.push('مصاريف عيلتك: -'+fmt(fam)+' ج.م'); }
+  if(state.origin){
+    var need = Math.round(state.origin.need/30*days);
+    if(need>0){
+      if(state.cash >= need){
+        state.cash -= need;
+        state.origin.support += need;
+        state.origin.rel = Math.min(100, state.origin.rel + 0.3*days);
+        lines.push('مصروف أهلك: -'+fmt(need)+' ج.م');
+      } else {
+        var paid = Math.max(0, state.cash);
+        state.cash = 0; state.origin.support += paid;
+        state.origin.rel = Math.max(0, state.origin.rel - 2*days);
+        lines.push('أهلك محتاجين مصروف ومقدرتش تدفعه كامل.');
+      }
+    }
+  }
+
+  if(state.debt>0){
+    var interest = Math.round(state.debt*0.012*days);
+    state.debt += interest;
+    var pay = Math.min(Math.max(0,state.cash), Math.round(state.debt*0.08*days)+1);
+    if(pay>0){ state.cash -= pay; state.debt -= pay; lines.push('سداد جزء من الدين: -'+fmt(pay)+' ج.م'); }
+  }
+
+  if(state.cash < 0){
+    var gap = -state.cash;
+    state.debt += gap; state.cash = 0;
+    lines.push('الرصيد دخل السالب، اتحول لدين: '+fmt(gap)+' ج.م');
+  }
+
+  if(emp>0 && state.cash < EMP_SALARY){
+    for(var q=0;q<state.assets.length;q++){
+      if((state.assets[q].employees||0)>0){
+        state.assets[q].employees--;
+        lines.push('موظف ساب الشغل لأن الرصيد مش كفاية للرواتب.');
+        break;
+      }
+    }
+  }
+
+  if(todayKey() !== state.day){
+    state.day = todayKey();
+    state.decisions = {market:decisionsCap('market'), night:decisionsCap('night')};
+    state.current = null;
+  }
+
+  state.lastSettle = now;
+  if(lines.length){
+    for(var l=0;l<lines.length;l++) addLog(lines[l]);
+    absenceLines = lines;
+  }
+  if(state.debt > Math.max(5000, wealth()*1.5)) state.bankrupt = true;
+  saveState();
 }
 
 /* ---------- اختيار الموقف بالوزن ---------- */
 function typePhase(t){
+  if(t==='أهل') return 'both';
   if(t==='تجارة'||t==='سوق'||t==='مخاطرة') return 'market';
   if(t==='عيلة'||t==='سمعة'||t==='تعليم'||t==='صحة'||t==='أزمة') return 'night';
   return 'both';
@@ -1510,6 +1712,7 @@ function typeWeight(t){
   else if(t==='تعليم') w = 0.4 + tr.wisdom/45;
   else if(t==='صحة') w = 1;
   else if(t==='سوق') w = 1 + tr.risk/120;
+  else if(t==='أهل') w = 0.8 + (state.origin? state.origin.rel/80 : 0.6);
   if(t==='عيلة' && !state.family.length) w = w*0.45;
   return w;
 }
@@ -1615,6 +1818,10 @@ function chooseOption(idx){
     addLog('بقى عندك أصل جديد بقيمة '+fmt(val)+' ج.م.');
   }
   applyTraits(opt, win);
+  if(opt.rel && state.origin){
+    state.origin.rel = Math.max(0, Math.min(100, state.origin.rel + opt.rel));
+    if(opt.rel>0){ state.origin.support += Math.max(0, Math.round(Math.abs(realDelta)*0.5)); }
+  }
   var realDelta = state.cash - beforeCash;
   state.result = {
     type: cur.card.type, title: cur.card.title, label: opt.l,
@@ -1628,11 +1835,91 @@ function chooseOption(idx){
 function dismissResult(){ state.result=null; saveState(); render(); window.scrollTo(0,0); }
 
 /* ---------- أصول وعيلة ---------- */
+function buyAsset(key){
+  var def=null;
+  for(var i=0;i<ASSETS.length;i++){ if(ASSETS[i].k===key) def=ASSETS[i]; }
+  if(!def) return;
+  if(state.cash < def.price){ alert('الكاش مش كفاية. محتاج '+fmt(def.price)+' ج.م.'); return; }
+  if(!confirm('هتشتري '+def.name+' بـ '+fmt(def.price)+' ج.م؟')) return;
+  state.cash -= def.price;
+  state.assets.push({key:def.k, name:def.name, level:1, value:def.price,
+    inc:def.inc, cost:def.cost, vol:def.vol, broken:false, employees:0});
+  addLog('اشتريت '+def.name+' بـ '+fmt(def.price)+' ج.م.');
+  saveState(); render();
+}
+function upgradeAsset(i){
+  var a=state.assets[i]; if(!a) return;
+  if(a.level>=MAX_LEVEL){ alert('الأصل ده وصل لأقصى مستوى.'); return; }
+  var cost=Math.round(a.value*0.6);
+  if(state.cash<cost){ alert('محتاج '+fmt(cost)+' ج.م للتطوير.'); return; }
+  if(!confirm('تطوير '+a.name+' هيكلف '+fmt(cost)+' ج.م ويرفع دخله 50%. تمام؟')) return;
+  state.cash -= cost; a.level++; a.value = Math.round(a.value + cost*0.8);
+  addLog('طوّرت '+a.name+' للمستوى '+a.level+'.');
+  saveState(); render();
+}
+function repairAsset(i){
+  var a=state.assets[i]; if(!a) return;
+  var cost=Math.round(a.value*0.15);
+  if(state.cash<cost){ alert('محتاج '+fmt(cost)+' ج.م للتصليح.'); return; }
+  state.cash -= cost; a.broken=false;
+  addLog('صلّحت '+a.name+' بـ '+fmt(cost)+' ج.م.');
+  saveState(); render();
+}
 function sellAsset(i){
-  var as = state.assets[i]; if(!as) return;
-  var price = Math.round(as.value*0.95);
+  var a=state.assets[i]; if(!a) return;
+  var price=Math.round(a.value*0.9);
+  if(!confirm('هتبيع '+a.name+' بـ '+fmt(price)+' ج.م؟')) return;
   state.cash += price; state.assets.splice(i,1);
-  addLog('بعت أصل بـ '+fmt(price)+' ج.م.');
+  addLog('بعت '+a.name+' بـ '+fmt(price)+' ج.م.');
+  saveState(); render();
+}
+function hireEmp(i){
+  var a=state.assets[i]; if(!a) return;
+  if((a.employees||0)>=MAX_EMP){ alert('أقصى عدد موظفين للأصل ده '+MAX_EMP+'.'); return; }
+  a.employees=(a.employees||0)+1;
+  addLog('وظّفت موظف على '+a.name+' براتب '+fmt(EMP_SALARY)+' ج.م/يوم.');
+  saveState(); render();
+}
+function fireEmp(i){
+  var a=state.assets[i]; if(!a || !a.employees) return;
+  a.employees--; addLog('طردت موظف من '+a.name+'.');
+  saveState(); render();
+}
+function helpFamily(amount){
+  var o=state.origin; if(!o) return;
+  if(state.cash < amount){ alert('الكاش مش كفاية.'); return; }
+  if(!confirm('هتساعد أهلك بـ '+fmt(amount)+' ج.م؟')) return;
+  state.cash -= amount; o.support += amount;
+  o.rel = Math.min(100, o.rel + Math.min(12, amount/800));
+  addLog('ساعدت أهلك بـ '+fmt(amount)+' ج.م.');
+  saveState(); render();
+}
+function payMedicine(){
+  var o=state.origin; if(!o) return;
+  var cost=1500;
+  if(state.cash<cost){ alert('محتاج '+fmt(cost)+' ج.م.'); return; }
+  state.cash -= cost;
+  o.father.health=Math.min(100,o.father.health+8);
+  o.mother.health=Math.min(100,o.mother.health+8);
+  o.rel=Math.min(100,o.rel+4);
+  addLog('دفعت علاج لأهلك بـ '+fmt(cost)+' ج.م.');
+  saveState(); render();
+}
+function buildHouse(){
+  var o=state.origin; if(!o) return;
+  if(o.house){ alert('أهلك عندهم بيت خلاص.'); return; }
+  var cost=60000;
+  if(state.cash<cost){ alert('محتاج '+fmt(cost)+' ج.م.'); return; }
+  if(!confirm('هتبني لأهلك بيت بـ '+fmt(cost)+' ج.م؟')) return;
+  state.cash -= cost; o.house=true; o.support += 40000; o.rel=Math.min(100,o.rel+15);
+  addLog('بنيت لأهلك بيت بـ '+fmt(cost)+' ج.م.');
+  saveState(); render();
+}
+function takeLoan(){
+  var amount=Math.max(2000, Math.round(wealth()*0.3));
+  if(!confirm('قرض '+fmt(amount)+' ج.م بفايدة 1.2% يومي. تمام؟')) return;
+  state.cash += amount; state.debt += Math.round(amount*1.05);
+  addLog('خدت قرض '+fmt(amount)+' ج.م.');
   saveState(); render();
 }
 function marry(){
@@ -1677,7 +1964,9 @@ function renderStart(){
   var saved = loadState();
   var html = '<div class="hero"><div class="logo">ثراء</div>';
   html += '<div class="tagline">من تاجر صغير… لأغنى رجل في العالم</div>';
-  html += '<div class="hint">اللعبة ماشية على ساعة جهازك: السوق 10:00–14:30، وقرارات الليل 20:00–02:00. '
+  html += '<div class="hint">بتبدأ شاب من عيلة فقيرة، وأهلك شخصيات في اللعبة (أب وأم وأخ) ليهم مطالب ومصاريف. '
+        + 'هدفك تطلّعهم من الفقر وتوصل لأغنى رجل في العالم. '
+        + 'اللعبة ماشية على ساعة جهازك: السوق 10:00–14:30، وقرارات الليل 20:00–02:00. '
         + 'كل موقف 4 اختيارات وكل اختيار نسبة نجاحه 50%. تقدمك بيتحفظ على جهازك من غير حساب ولا نت.</div></div>';
   if(saved){
     var w = saved.cash;
@@ -1743,6 +2032,10 @@ function headerHtml(){
   html += '<div class="stats"><div class="stat"><div class="stat-l">الرصيد (كاش)</div><div class="stat-v" dir="ltr">'
         + fmt(state.cash)+' ج.م</div></div><div class="stat gold-stat"><div class="stat-l">الثروة (رصيد + أصول)</div>'
         + '<div class="stat-v" dir="ltr">'+fmt(w)+' ج.م</div></div></div>';
+  if(state.debt>0){
+    html += '<div class="small" style="margin-top:8px;color:#ff9b9b">عليك دين: <b dir="ltr">'
+          + fmt(state.debt)+' ج.م</b> — الفايدة 1.2% يومي</div>';
+  }
   html += '<div class="clockline">'+phaseBadge()+'<span class="small muted">قرارات النهاردة: سوق '
         + state.decisions.market+' · ليل '+state.decisions.night+'</span></div>';
   html += '<div class="bar"><div class="bar-fill" style="width:'+pct+'%"></div></div>';
@@ -1752,6 +2045,8 @@ function headerHtml(){
 }
 function tabsHtml(){
   return '<div class="tabs"><button class="tab'+(ui.tab==='game'?' on':'')+'" onclick="__tab(\'game\')">اللعبة</button>'
+       + '<button class="tab'+(ui.tab==='assets'?' on':'')+'" onclick="__tab(\'assets\')">أصولي</button>'
+       + '<button class="tab'+(ui.tab==='origin'?' on':'')+'" onclick="__tab(\'origin\')">أهلي</button>'
        + '<button class="tab'+(ui.tab==='family'?' on':'')+'" onclick="__tab(\'family\')">عيلتي</button></div>';
 }
 function traitsHtml(){
@@ -1763,6 +2058,7 @@ function traitsHtml(){
   return '<div class="panel"><h3>شخصيتك في اللعب</h3>'
     + row('مخاطرة', t.risk, 'r1') + row('حكمة', t.wisdom, 'r2')
     + row('سمعة', t.rep, 'r3') + row('عيلة', t.family, 'r4') + row('طمع', t.greed, 'r5')
+    + (state.origin ? row('البر', Math.round(state.origin.rel), 'r3') : '')
     + '<div class="small muted" style="margin-top:6px">المواقف اللي بتجيلك بتتغير حسب الصفات دي.</div></div>';
 }
 function cardHtml(card){
@@ -1839,16 +2135,24 @@ function portfolioHtml(){
   html += '<div class="kv"><span>السمعة</span><b dir="ltr">'+state.traits.rep+'</b></div>';
   html += '<div class="kv"><span>دخل شغلك اليومي</span><b dir="ltr">'+fmt(dailyIncome())+' ج.م</b></div>';
   if(state.family.length) html += '<div class="kv"><span>مساعدة العيلة</span><b dir="ltr">'+fmt(familyHelp())+' ج.م</b></div>';
+  html += '<div class="kv"><span>دخل الأصول اليومي</span><b dir="ltr">'+fmt(assetIncomeTotal())+' ج.م</b></div>';
+  html += '<div class="kv"><span>مصاريف تشغيل الأصول</span><b dir="ltr">'+fmt(assetCostTotal())+' ج.م</b></div>';
+  if(totalEmployees()) html += '<div class="kv"><span>رواتب الموظفين اليومية</span><b dir="ltr">'
+        + fmt(totalEmployees()*EMP_SALARY)+' ج.م</b></div>';
   if(state.assets.length){
     for(var i=0;i<state.assets.length;i++){
       var as=state.assets[i];
-      html += '<div class="asset"><div><div class="asset-name">'+esc(as.name)+'</div>'
-            + '<div class="small muted">بتتحرك مع السوق</div></div><div style="text-align:left">'
+      var mult=(1+0.5*(as.level-1))*(1+EMP_BONUS*(as.employees||0));
+      html += '<div class="asset"><div><div class="asset-name">'+esc(as.name)
+            + ' (مستوى '+as.level+')</div><div class="small muted">دخل '
+            + fmt(Math.round(as.inc*mult))+' ج.م/يوم · مصاريف '+fmt(as.cost)
+            + ' · موظفين '+(as.employees||0)+(as.broken?' · <span style="color:#ff9b9b">محتاج تصليح</span>':'')
+            + '</div></div><div style="text-align:left">'
             + '<div class="asset-val" dir="ltr">'+fmt(as.value)+' ج.م</div>'
-            + '<button class="btn ghost small-btn" onclick="__sell('+i+')">بيع (95%)</button></div></div>';
+            + '<button class="btn ghost small-btn" onclick="__sell('+i+')">بيع (90%)</button></div></div>';
     }
   } else {
-    html += '<div class="small muted" style="margin-top:8px">لسه مفيش أصول. أول صفقة كويسة تبدأ تبني بيها.</div>';
+    html += '<div class="small muted" style="margin-top:8px">لسه مفيش أصول. ابدأ من تاب "أصولي".</div>';
   }
   html += '</div>';
   return html;
@@ -1858,6 +2162,73 @@ function logHtml(){
   var html='<div class="panel"><h3>السجل</h3><div class="log">';
   for(var i=0;i<Math.min(8,state.log.length);i++) html += '<div class="log-item">'+esc(state.log[i].text)+'</div>';
   html += '</div></div>';
+  return html;
+}
+function assetsTabHtml(){
+  var html='<div class="panel"><h3>أصولي</h3>';
+  if(!state.assets.length){
+    html += '<div class="small muted">لسه مفيش أصول. اشترِ أول أصل من السوق تحت.</div>';
+  }
+  for(var i=0;i<state.assets.length;i++){
+    var a=state.assets[i];
+    var mult=(1+0.5*(a.level-1))*(1+EMP_BONUS*(a.employees||0));
+    html += '<div class="card" style="padding:12px;margin:10px 0">';
+    html += '<div class="card-title" style="font-size:16px">'+esc(a.name)+' · مستوى '+a.level+'</div>';
+    html += '<div class="small muted">قيمته: '+fmt(a.value)+' ج.م · دخل '+fmt(Math.round(a.inc*mult))
+          + ' ج.م/يوم · مصاريف '+fmt(a.cost)+' ج.م/يوم</div>';
+    html += '<div class="small muted">موظفين: '+(a.employees||0)+'/'+MAX_EMP
+          + ' (كل موظف +25% دخل، راتبه '+fmt(EMP_SALARY)+' ج.م/يوم)'
+          + (a.broken?' · <span style="color:#ff9b9b">باظ ومحتاج تصليح</span>':'')+'</div>';
+    html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">';
+    if(a.broken) html += '<button class="btn small-btn" onclick="__repair('+i+')">صلّح ('+fmt(Math.round(a.value*0.15))+')</button>';
+    if(a.level<MAX_LEVEL) html += '<button class="btn ghost small-btn" onclick="__upgrade('+i+')">طوّر ('+fmt(Math.round(a.value*0.6))+')</button>';
+    if((a.employees||0)<MAX_EMP) html += '<button class="btn ghost small-btn" onclick="__hire('+i+')">وظّف</button>';
+    if(a.employees) html += '<button class="btn ghost small-btn" onclick="__fire('+i+')">اطرد موظف</button>';
+    html += '<button class="btn ghost small-btn" onclick="__sell('+i+')">بيع</button>';
+    html += '</div></div>';
+  }
+  html += '</div>';
+  html += '<div class="panel"><h3>سوق الأصول</h3>';
+  for(var k=0;k<ASSETS.length;k++){
+    var d=ASSETS[k];
+    html += '<div class="asset"><div><div class="asset-name">'+esc(d.name)+'</div>'
+          + '<div class="small muted">دخل '+fmt(d.inc)+' ج.م/يوم · مصاريف '+fmt(d.cost)
+          + ' ج.م/يوم</div></div><div style="text-align:left">'
+          + '<div class="asset-val" dir="ltr">'+fmt(d.price)+' ج.م</div>'
+          + '<button class="btn small-btn" onclick="__buy(\''+d.k+'\')">اشتري</button></div></div>';
+  }
+  html += '<div class="small muted" style="margin-top:8px">الأصول الغالية زي الشقة والورشة دخلها أعلى بس محتاجة رأس مال أكبر.</div></div>';
+  if(state.debt>0){
+    html += '<div class="panel"><h3>دينك</h3><div class="kv"><span>إجمالي الدين</span><b dir="ltr">'
+          + fmt(state.debt)+' ج.م</b></div><div class="small muted">الفايدة 1.2% يومي، وبيتسدد تلقائيًا من الدخل.</div></div>';
+  } else {
+    html += '<button class="btn ghost" onclick="__loan()">خد قرض (30% من ثروتك)</button>';
+  }
+  return html;
+}
+function originHtml(){
+  var o = state.origin;
+  if(!o) return '';
+  var html='<div class="panel"><h3>حال العيلة: '+esc(originLabel())+'</h3>';
+  html += '<div class="trait"><span>البر</span><div class="tbar"><div class="tfill r3" style="width:'+Math.round(o.rel)+'%"></div></div><b>'+Math.round(o.rel)+'</b></div>';
+  html += '<div class="small muted">كل ما تساعد أهلك أكتر، حالهم يتحسن والبر يزيد. الهدف: تطلعهم من الفقر لعيلة غنية.</div>';
+  html += '<div class="kv" style="margin-top:8px"><span>مصروف أهلك الشهري</span><b dir="ltr">'+fmt(o.need)+' ج.م</b></div>';
+  html += '<div class="kv"><span>إجمالي اللي ساعدتهم بيه</span><b dir="ltr">'+fmt(o.support)+' ج.م</b></div>';
+  html += '<div class="kv"><span>البيت</span><b>'+(o.house?'بيت ملكهم':'إيجار')+'</b></div>';
+  html += '</div>';
+  html += '<div class="panel"><h3>أهلك</h3>';
+  html += '<div class="asset"><div><div class="asset-name">'+esc(o.father.name)+' — أب</div><div class="small muted">'+o.father.age+' سنة · صحته '+o.father.health+'%</div></div></div>';
+  html += '<div class="asset"><div><div class="asset-name">'+esc(o.mother.name)+' — أم</div><div class="small muted">'+o.mother.age+' سنة · صحتها '+o.mother.health+'%</div></div></div>';
+  for(var i=0;i<o.siblings.length;i++){
+    var sb=o.siblings[i];
+    html += '<div class="asset"><div><div class="asset-name">'+esc(sb.name)+' — '+esc(sb.role)+'</div><div class="small muted">'+sb.age+' سنة</div></div></div>';
+  }
+  html += '<button class="btn" style="margin-top:10px" onclick="__help(500)">ساعدهم بـ 500 ج.م</button>';
+  html += '<button class="btn ghost" style="margin-top:8px" onclick="__help(2000)">ساعدهم بـ 2,000 ج.م</button>';
+  html += '<button class="btn ghost" style="margin-top:8px" onclick="__help(10000)">ساعدهم بـ 10,000 ج.م</button>';
+  html += '<button class="btn ghost" style="margin-top:8px" onclick="__medicine()">ادفع علاج (1,500 ج.م)</button>';
+  html += '<button class="btn ghost" style="margin-top:8px" onclick="__house()">ابني لهم بيت (60,000 ج.م)</button>';
+  html += '</div>';
   return html;
 }
 function familyHtml(){
@@ -1885,10 +2256,20 @@ function familyHtml(){
   return html;
 }
 function renderGame(){
+  if(state.bankrupt){
+    app.innerHTML = '<div class="card result-lose"><div class="card-title">إفلاس</div>'
+      + '<div class="card-text">الدين بقى أكبر من ثروتك، ومفيش طريقة تسدد. لازم تبدأ من الأول.</div>'
+      + '<button class="btn" style="margin-top:14px" onclick="__restart()">ابدأ من الأول</button></div>';
+    return;
+  }
   if(!state.result && !state.current && ui.tab==='game') ensureCard();
   var html = headerHtml() + tabsHtml();
   if(ui.tab==='family'){
     html += familyHtml();
+  } else if(ui.tab==='assets'){
+    html += assetsTabHtml();
+  } else if(ui.tab==='origin'){
+    html += originHtml();
   } else {
     if(state.result) html += resultHtml();
     else if(state.current && state.current.card) html += cardHtml(state.current.card);
@@ -1966,7 +2347,7 @@ function startCustom(){
 function resumeGame(){
   var s=loadState();
   if(!s) return;
-  state=s; processElapsed(); saveState(); render(); window.scrollTo(0,0);
+  state=s; settle(); render(); window.scrollTo(0,0);
 }
 function setTab(t){ ui.tab=t; render(); window.scrollTo(0,0); }
 
@@ -1986,9 +2367,8 @@ function tick(){
     if(state.current && state.current.phase!==ph) state.current=null;
     saveState(); render(); return;
   }
-  if(todayKey()!==lastDay){
-    lastDay=todayKey(); processElapsed(); saveState(); render();
-  }
+  if(todayKey()!==lastDay){ lastDay=todayKey(); settle(); render(); }
+  else settle();
 }
 
 window.__pickAge=pickAge;
@@ -1999,6 +2379,15 @@ window.__resume=resumeGame;
 window.__choose=chooseOption;
 window.__dismiss=dismissResult;
 window.__sell=sellAsset;
+window.__buy=buyAsset;
+window.__upgrade=upgradeAsset;
+window.__repair=repairAsset;
+window.__hire=hireEmp;
+window.__fire=fireEmp;
+window.__loan=takeLoan;
+window.__help=helpFamily;
+window.__medicine=payMedicine;
+window.__house=buildHouse;
 window.__restart=restart;
 window.__tab=setTab;
 window.__marry=marry;
@@ -2006,7 +2395,7 @@ window.__kid=haveKid;
 window.__closeAbsence=closeAbsence;
 
 state = loadState();
-if(state){ processElapsed(); saveState(); }
+if(state){ settle(); }
 lastPhase = phaseNow(); lastDay = todayKey();
 render();
 setInterval(tick, 1000);
