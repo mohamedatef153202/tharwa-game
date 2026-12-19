@@ -540,6 +540,15 @@ var EMP_BONUS = 0.25;
 var MAX_EMP = 3;
 var MAX_LEVEL = 3;
 
+/* ====================== المهارات والمدرسة ====================== */
+var SKILLS = [
+ {k:'lang', name:'لغات', types:['تعليم','فرصة','سمعة']},
+ {k:'business', name:'أعمال', types:['تجارة','سوق']},
+ {k:'negotiate', name:'تفاوض', types:['تجارة','مخاطرة','أهل']},
+ {k:'marketing', name:'تسويق', types:['فرصة','سمعة','تجارة']},
+ {k:'craft', name:'حرفة', types:['صحة','أزمة','تعليم']}
+];
+
 /* ====================== بنك المواقف ======================
    sit(type, minTier, rare, text, [4 خيارات])
    o(عنوان, مخاطرة, مكسب%, خسارة%, نص نجاح, نص فشل, أصل%)
@@ -1534,6 +1543,8 @@ function loadState(){
     if(!s.assets) s.assets=[];
     if(!s.family) s.family=[];
     if(!s.origin) s.origin=makeOrigin();
+    if(!s.skills) s.skills={lang:0,business:0,negotiate:0,marketing:0,craft:0};
+    if(!s.cert) s.cert={score:0,passed:false,attempts:0};
     if(!s.log) s.log=[];
     if(!s.seen) s.seen=[];
     if(s.debt===undefined) s.debt=0;
@@ -1577,6 +1588,8 @@ function newState(ageId, jobObj){
     v:3, age:ageId, job:jobObj, cash:cap, daysPlayed:0,
     traits:{risk:50, wisdom:50, rep:50, family:50, greed:50},
     origin: makeOrigin(),
+    skills: {lang:0, business:0, negotiate:0, marketing:0, craft:0},
+    cert: {score:0, passed:false, attempts:0},
     assets:[], family:[], seen:[], debt:0, lastSettle:Date.now(), bankrupt:false, day:todayKey(), lastSeen:Date.now(),
     decisions:{market:a.market, night:a.night},
     current:null, result:null, log:[]
@@ -1798,13 +1811,27 @@ function applyTraits(opt, win){
   if(!win){ tr.wisdom = Math.min(100, tr.wisdom+1); }
   if(state.job && state.family.length && Math.random()<.5){ tr.family = Math.min(100, tr.family+1); }
 }
+function skillBonus(type){
+  var best=0;
+  for(var i=0;i<SKILLS.length;i++){
+    var sk=SKILLS[i];
+    if(sk.types.indexOf(type)>=0) best=Math.max(best, state.skills[sk.k]||0);
+  }
+  return Math.min(0.15, best/100*0.15);
+}
+function successChance(type){
+  var base=0.5;
+  if(state.cert && state.cert.passed) base += 0.03;
+  return Math.min(0.68, base + skillBonus(type));
+}
 function chooseOption(idx){
   var cur = state.current;
   if(!cur || !cur.card) return;
   var opt = cur.card.opts[idx];
   if(!opt) return;
   var ph = cur.phase;
-  var win = Math.random() < .5;
+  var chance = successChance(cur.card.type);
+  var win = Math.random() < chance;
   var res = win ? opt.w : opt.f;
   var beforeCash = state.cash, base = state.cash;
   var pct = (res.c||0) * cur.card.scale;
@@ -1825,7 +1852,7 @@ function chooseOption(idx){
   var realDelta = state.cash - beforeCash;
   state.result = {
     type: cur.card.type, title: cur.card.title, label: opt.l,
-    text: fill(res.t), delta: realDelta, win: win, rep: repDelta
+    text: fill(res.t), delta: realDelta, win: win, rep: repDelta, chance: chance
   };
   state.decisions[ph] = Math.max(0, state.decisions[ph]-1);
   state.current = null;
@@ -1913,6 +1940,34 @@ function buildHouse(){
   if(!confirm('هتبني لأهلك بيت بـ '+fmt(cost)+' ج.م؟')) return;
   state.cash -= cost; o.house=true; o.support += 40000; o.rel=Math.min(100,o.rel+15);
   addLog('بنيت لأهلك بيت بـ '+fmt(cost)+' ج.م.');
+  saveState(); render();
+}
+function learnSkill(k){
+  var lvl = state.skills[k]||0;
+  if(lvl>=100){ alert('المهارة دي وصلت لأعلى مستوى.'); return; }
+  var cost = 1200*(Math.floor(lvl/10)+1);
+  if(state.cash<cost){ alert('محتاج '+fmt(cost)+' ج.م للتعلم.'); return; }
+  if(!confirm('هتدفع '+fmt(cost)+' ج.م وتاخد +10 في المهارة؟')) return;
+  state.cash -= cost; state.skills[k]=Math.min(100, lvl+10);
+  addLog('اتعلمت مهارة جديدة (+10).');
+  saveState(); render();
+}
+function takeExam(){
+  if(state.cash<500){ alert('الامتحان بـ 500 ج.م.'); return; }
+  state.cash -= 500; state.cert.attempts++;
+  var score = Math.round(30 + (state.skills.lang||0)*0.3 + (state.skills.business||0)*0.2 + Math.random()*35);
+  state.cert.score = Math.max(state.cert.score, score);
+  if(score>=70){
+    state.cert.passed = true;
+    var prize = 5000;
+    state.cash += prize;
+    state.traits.rep = Math.min(100, state.traits.rep+5);
+    addLog('نجحت في الامتحان بدرجة '+score+' وخدت جايزة '+fmt(prize)+' ج.م.');
+    alert('نجحت! درجتك '+score+' وخدت جايزة '+fmt(prize)+' ج.م.');
+  } else {
+    addLog('امتحنت وجبت '+score+'، محتاج 70 للنجاح.');
+    alert('درجتك '+score+'. محتاج 70 عشان تنجح. ذاكر أكتر وحاول تاني.');
+  }
   saveState(); render();
 }
 function takeLoan(){
@@ -2047,6 +2102,7 @@ function tabsHtml(){
   return '<div class="tabs"><button class="tab'+(ui.tab==='game'?' on':'')+'" onclick="__tab(\'game\')">اللعبة</button>'
        + '<button class="tab'+(ui.tab==='assets'?' on':'')+'" onclick="__tab(\'assets\')">أصولي</button>'
        + '<button class="tab'+(ui.tab==='origin'?' on':'')+'" onclick="__tab(\'origin\')">أهلي</button>'
+       + '<button class="tab'+(ui.tab==='skills'?' on':'')+'" onclick="__tab(\'skills\')">مهارات</button>'
        + '<button class="tab'+(ui.tab==='family'?' on':'')+'" onclick="__tab(\'family\')">عيلتي</button></div>';
 }
 function traitsHtml(){
@@ -2072,7 +2128,8 @@ function cardHtml(card){
     html += '<button class="opt" onclick="__choose('+i+')">';
     html += '<span class="opt-label"><span>'+(i+1)+') '+esc(o.l)+'</span><span class="risk '+o.r+'">'
           + riskName(o.r)+'</span></span>';
-    html += '<span class="opt-note small muted">لو نجح: '+(up>0?'+'+fmt(up):'مفيش مكسب')+' ج.م · لو فشل: '
+    html += '<span class="opt-note small muted">نسبة النجاح '+Math.round(successChance(card.type)*100)
+          + '% · لو نجح: '+(up>0?'+'+fmt(up):'مفيش مكسب')+' ج.م · لو فشل: '
           + (dn<0? fmt(dn):'مفيش خسارة')+' ج.م</span>';
     html += '</button>';
   }
@@ -2206,6 +2263,26 @@ function assetsTabHtml(){
   }
   return html;
 }
+function skillsHtml(){
+  var html='<div class="panel"><h3>مهاراتي</h3>';
+  for(var i=0;i<SKILLS.length;i++){
+    var sk=SKILLS[i], lv=state.skills[sk.k]||0;
+    var cost=1200*(Math.floor(lv/10)+1);
+    html += '<div class="trait"><span>'+esc(sk.name)+'</span><div class="tbar"><div class="tfill r2" style="width:'+lv+'%"></div></div><b>'+lv+'</b></div>';
+    html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
+          + '<span class="small muted">بتقلل الفشل في: '+esc(sk.types.join('، '))+'</span>'
+          + (lv<100? '<button class="btn ghost small-btn" onclick="__learn(\''+sk.k+'\')">اتعلم ('+fmt(cost)+')</button>' : '')
+          + '</div>';
+  }
+  html += '<div class="small muted">كل مستوى بيرفع نسبة نجاحك في المواقف المرتبطة لحد +15%.</div></div>';
+  html += '<div class="panel"><h3>المدرسة والامتحانات</h3>';
+  html += '<div class="kv"><span>أعلى درجة</span><b dir="ltr">'+state.cert.score+'</b></div>';
+  html += '<div class="kv"><span>شهادة</span><b>'+(state.cert.passed?'معاك شهادة ✅':'لسه')+'</b></div>';
+  html += '<div class="kv"><span>عدد المحاولات</span><b dir="ltr">'+state.cert.attempts+'</b></div>';
+  html += '<button class="btn" style="margin-top:10px" onclick="__exam()">امتحن (500 ج.م)</button>';
+  html += '<div class="small muted" style="margin-top:8px">الامتحان بياخد في اعتباره مهارة اللغات والأعمال. النجاح (70+) بيديك شهادة وجايزة 5,000 ج.م، والشهادة بتفتح مسارات أحسن.</div></div>';
+  return html;
+}
 function originHtml(){
   var o = state.origin;
   if(!o) return '';
@@ -2270,6 +2347,8 @@ function renderGame(){
     html += assetsTabHtml();
   } else if(ui.tab==='origin'){
     html += originHtml();
+  } else if(ui.tab==='skills'){
+    html += skillsHtml();
   } else {
     if(state.result) html += resultHtml();
     else if(state.current && state.current.card) html += cardHtml(state.current.card);
@@ -2385,6 +2464,8 @@ window.__repair=repairAsset;
 window.__hire=hireEmp;
 window.__fire=fireEmp;
 window.__loan=takeLoan;
+window.__learn=learnSkill;
+window.__exam=takeExam;
 window.__help=helpFamily;
 window.__medicine=payMedicine;
 window.__house=buildHouse;
