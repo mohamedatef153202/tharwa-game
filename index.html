@@ -2128,8 +2128,8 @@ function cardHtml(card){
     html += '<span class="opt-label"><span>'+(i+1)+') '+esc(o.l)+'</span><span class="risk '+o.r+'">'
           + riskName(o.r)+'</span></span>';
     html += '<span class="opt-note small muted">نسبة النجاح '+Math.round(successChance(card.type)*100)
-          + '% · لو نجح: '+(up>0?'+'+fmt(up):'مفيش مكسب')+' ج.م · لو فشل: '
-          + (dn<0? fmt(dn):'مفيش خسارة')+' ج.م</span>';
+          + '% · لو نجح: '+(up>0?'+'+fmt(up)+' ج.م':'مفيش مكسب')+' · لو فشل: '
+          + (dn<0? fmt(dn)+' ج.م':'مفيش خسارة')+'</span>';
     html += '</button>';
   }
   html += '</div>';
