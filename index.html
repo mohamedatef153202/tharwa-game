@@ -682,6 +682,32 @@ var INVEST = [
  {k:'stocks', name:'أسهم', min:200000, vol:0.06, yield:0.0002, note:'أعلى مخاطرة وأعلى عائد، بتتحرك صعود وهبوط'}
 ];
 
+/* ====================== 2.0: الريف، الشهرة، اللغات، الامتحانات ====================== */
+var VILLAGE_PLACES = ['قريتنا','السوق المحلي','مركز البلد','مزرعة الحاج','الوحدة الصحية','المدرسة'];
+var CITY_UNLOCK_WEALTH = 50000;
+
+var FAME = [
+ {min:0,  name:'مجهول'},
+ {min:40, name:'معروف في قريتك'},
+ {min:55, name:'معروف في المحافظة'},
+ {min:70, name:'رجل أعمال معروف'},
+ {min:85, name:'اسم كبير'}
+];
+
+var LANGS = [
+ {k:'en', name:'إنجليزي', cost:1500},
+ {k:'fr', name:'فرنسي', cost:1800},
+ {k:'de', name:'ألماني', cost:2000},
+ {k:'tr', name:'تركي', cost:1600}
+];
+
+var EXAMS = [
+ {k:'school', name:'امتحان المدرسة', cost:300,  need:35, prize:1000,  income:0.02, desc:'أساسي، بيفتح شغل بسيط'},
+ {k:'high',   name:'الثانوية',        cost:800,  need:50, prize:3000,  income:0.05, desc:'بيفتح شغل في المدينة'},
+ {k:'uni',    name:'الجامعة',          cost:2500, need:65, prize:8000,  income:0.10, desc:'بيفتح مناصب ومستثمرين'},
+ {k:'cert',   name:'شهادة مهنية',      cost:6000, need:78, prize:20000, income:0.15, desc:'بيفتح أعلى المناصب'}
+];
+
 /* ====================== بنك المواقف ======================
    sit(type, minTier, rare, text, [4 خيارات])
    o(عنوان, مخاطرة, مكسب%, خسارة%, نص نجاح, نص فشل, أصل%)
@@ -1701,9 +1727,16 @@ function familyHelp(){
   var h=0;
   for(var i=0;i<state.family.length;i++){
     var m=state.family[i];
-    if(m.role==='زوجة') h+=15;
-    else if(m.age>=18) h+=60;
-    else if(m.age>=12) h+=25;
+    if(m.role==='زوجة'){ h+=15; continue; }
+    if(m.age>=18) h+=60; else if(m.age>=12) h+=25;
+  }
+  if(state.origin){
+    var fam=[state.origin.father, state.origin.mother].concat(state.origin.siblings||[]);
+    for(var j=0;j<fam.length;j++){
+      var p=fam[j];
+      if(p.edu>=60) h+=20; else if(p.edu>=30) h+=10;
+      if(p.job && p.job!=='مش بيشتغل' && p.job!=='مش بتشتغل' && p.job!=='بيت') h+=15;
+    }
   }
   return h;
 }
@@ -1716,7 +1749,9 @@ function dailyIncome(){
   var j = state.job;
   var ageMul = AGES[state.age] ? AGES[state.age].mulInc : 1;
   var repMul = 1 + (state.traits.rep-50)*0.006;
-  return Math.round(j.income * ageMul * repMul + familyHelp());
+  var placeMul = cityOpen() ? 1 : 0.55;
+  var bonus = 1 + examBonus() + langBonus();
+  return Math.round(j.income * ageMul * repMul * placeMul * bonus + familyHelp());
 }
 function decisionsCap(ph){
   var a = AGES[state.age] || AGES.young;
@@ -1738,6 +1773,10 @@ function loadState(){
     if(!s.inv) s.inv={metals:0,certs:0,stocks:0};
     if(!s.bank) s.bank={balance:0,tx:[]};
     if(s.invChatDay===undefined) s.invChatDay=null;
+    if(!s.place) s.place='village';
+    if(!s.langs) s.langs={en:0,fr:0,de:0,tr:0};
+    if(!s.exams) s.exams={};
+    if(s.position===undefined) s.position=null;
     if(!s.cert) s.cert={score:0,passed:false,attempts:0};
     if(!s.seed) s.seed = Math.floor(Math.random()*2000000000);
     if(!s.genN) s.genN = 0;
@@ -1763,11 +1802,35 @@ function makeOrigin(){
   var f = pick(FAMILY_MALE), m = pick(FAMILY_FEMALE), sib = pick(MALE_NAMES);
   return {
     rel: 55, support: 0, need: 600, house: false,
-    father: {name:f, age: Math.round(rnd(45,62)), health: Math.round(rnd(50,80))},
-    mother: {name:m, age: Math.round(rnd(40,55)), health: Math.round(rnd(50,80))},
-    siblings: [{name: sib, role:'أخ', age: Math.round(rnd(10,22))},
-               {name: pick(FEMALE_NAMES), role:'أخت', age: Math.round(rnd(8,20))}]
+    father: {name:f, age: Math.round(rnd(45,62)), health: Math.round(rnd(50,80)), edu:20, job:'فلاح', level:1},
+    mother: {name:m, age: Math.round(rnd(40,55)), health: Math.round(rnd(50,80)), edu:15, job:'بيت', level:1},
+    siblings: [{name: sib, role:'أخ', age: Math.round(rnd(10,22)), edu:10, job:'مش بيشتغل', level:1},
+               {name: pick(FEMALE_NAMES), role:'أخت', age: Math.round(rnd(8,20)), edu:8, job:'مش بتشتغل', level:1}]
   };
+}
+function examCount(){
+  var c=0;
+  for(var i=0;i<EXAMS.length;i++){ if(state.exams[EXAMS[i].k]) c++; }
+  return c;
+}
+function fameTier(){
+  var rep=state.traits.rep, idx=0;
+  for(var i=0;i<FAME.length;i++){ if(rep>=FAME[i].min) idx=i; }
+  if(wealth()>=500000 && idx<3) idx=3;
+  if(wealth()>=2000000) idx=4;
+  return idx;
+}
+function fameName(){ return FAME[fameTier()].name; }
+function cityOpen(){ return state.place==='city' || wealth()>=CITY_UNLOCK_WEALTH || fameTier()>=2; }
+function examBonus(){
+  var b=0;
+  for(var i=0;i<EXAMS.length;i++){ if(state.exams[EXAMS[i].k]) b+=EXAMS[i].income; }
+  return b;
+}
+function langBonus(){
+  var t=0;
+  for(var k in state.langs){ if(state.langs.hasOwnProperty(k)) t += state.langs[k]; }
+  return Math.min(0.2, t/400);
 }
 function originLevel(){
   var sup = state.origin ? state.origin.support : 0;
@@ -1794,6 +1857,10 @@ function newState(ageId, jobObj, name, origin){
     skills: {lang:0, business:0, negotiate:0, marketing:0, craft:0},
     inv: {metals:0, certs:0, stocks:0},
     bank: {balance:0, tx:[]},
+    place: 'village',
+    langs: {en:0, fr:0, de:0, tr:0},
+    exams: {},
+    position: null,
     invChatDay: null,
     cert: {score:0, passed:false, attempts:0},
     assets:[], family:[], seen:[], debt:0, lastSettle:Date.now(), bankrupt:false, day:todayKey(), lastSeen:Date.now(),
@@ -1833,6 +1900,7 @@ function settle(){
 
   var jobInc = Math.round(dailyIncome()*days);
   if(jobInc>0){ state.cash += jobInc; lines.push('دخل شغلك: +'+fmt(jobInc)+' ج.م'); }
+  if(!cityOpen()) lines.push('انت لسه في القرية: الدخل والفرص أصغر. المدينة بتفتح عند ثروة '+fmt(CITY_UNLOCK_WEALTH)+' ج.م أو شهرة أعلى.');
 
   var inc=0, cost=0, brokenNow=[];
   for(var i=0;i<state.assets.length;i++){
@@ -1978,9 +2046,10 @@ function genSituation(phase, r){
   var tpl = pool[Math.floor(r()*pool.length)];
   var com = COM[Math.floor(r()*COM.length)];
   var party = PARTIES[Math.floor(r()*PARTIES.length)];
-  var place = CITIES[Math.floor(r()*CITIES.length)];
+  var placePool = cityOpen() ? CITIES : VILLAGE_PLACES;
+  var place = placePool[Math.floor(r()*placePool.length)];
   var pct = PCTS[Math.floor(r()*PCTS.length)];
-  var sizeIdx = Math.floor(r()*SIZES.length);
+  var sizeIdx = cityOpen() ? Math.floor(r()*SIZES.length) : Math.floor(r()*2);
   var mult = SIZES[sizeIdx] * (0.9 + r()*0.25);
   function fillT(x){
     return String(x).replace(/\{com\}/g,com).replace(/\{party\}/g,party)
@@ -2133,10 +2202,15 @@ function genInvestorCard(){
     bg:back[Math.floor(r()*back.length)], topic:topic[Math.floor(r()*topic.length)],
     needW: 50000 + Math.floor(r()*150000), needRep: 55 + Math.floor(r()*10), needSkill: 20 + Math.floor(r()*30)};
   var w=wealth(), rep=state.traits.rep, sk=state.skills.business||0;
+  inv.needFame = 1 + Math.floor(Math.random()*3);
+  inv.needLang = Math.random()<0.5 ? 30 : 0;
   var missing=[];
   if(w<inv.needW) missing.push('ثروة '+fmt(inv.needW)+' ج.م (عندك '+fmt(w)+')');
   if(rep<inv.needRep) missing.push('سمعة '+inv.needRep+' (عندك '+Math.round(rep)+')');
   if(sk<inv.needSkill) missing.push('مهارة أعمال '+inv.needSkill+' (عندك '+sk+')');
+  if(fameTier()<inv.needFame) missing.push('شهرة: '+FAME[inv.needFame].name+' (عندك '+fameName()+')');
+  var bestLang=0; for(var lk in state.langs){ if(state.langs[lk]>bestLang) bestLang=state.langs[lk]; }
+  if(inv.needLang && bestLang<inv.needLang) missing.push('لغة أجنبية '+inv.needLang+'+ (أعلى لغة عندك '+bestLang+')');
   var passed = missing.length===0;
   var body = inv.name+' ('+inv.persona+') — '+inv.bg+'. بيسأل عن '+inv.topic+'.';
   var opts=[];
@@ -2358,6 +2432,70 @@ function invSell(k){
   addLog('بعت استثمار '+def.name+' بـ '+fmt(v)+' ج.م.');
   saveState(); render();
 }
+function memberAt(i){
+  if(!state.origin) return null;
+  var fam=[state.origin.father, state.origin.mother].concat(state.origin.siblings||[]);
+  return fam[i]||null;
+}
+function famEdu(i){
+  var m=memberAt(i); if(!m) return;
+  if(m.edu>=100){ alert('خلاص وصل لأعلى تعليم.'); return; }
+  var cost=400*(Math.floor(m.edu/20)+1);
+  if(!payAmount(cost,'تعليم '+m.name)){ alert('محتاج '+fmt(cost)+' ج.م.'); return; }
+  m.edu=Math.min(100,m.edu+20);
+  addLog('صرفت على تعليم '+m.name+' ('+fmt(cost)+' ج.م).');
+  saveState(); render();
+}
+function famJob(i){
+  var m=memberAt(i); if(!m) return;
+  var jobs=['صنايعي','تاجر صغير','موظف','سواق','مدرس','ممرض','محاسب'];
+  var pickJob=jobs[Math.floor(Math.random()*jobs.length)];
+  var cost=600;
+  if(!payAmount(cost,'شغل '+m.name)){ alert('محتاج '+fmt(cost)+' ج.م لتأمين شغل.'); return; }
+  m.job=pickJob; m.level=Math.min(5,(m.level||1)+1);
+  addLog(m.name+' اشتغل '+pickJob+'.');
+  saveState(); render();
+}
+function learnLang(k){
+  var def=null;
+  for(var i=0;i<LANGS.length;i++){ if(LANGS[i].k===k) def=LANGS[i]; }
+  if(!def) return;
+  var lv=state.langs[k]||0;
+  if(lv>=100){ alert('اللغة دي وصلت لأعلى مستوى.'); return; }
+  var cost=Math.round(def.cost*(1+lv/100));
+  if(!payAmount(cost,'تعلم '+def.name)){ alert('محتاج '+fmt(cost)+' ج.م.'); return; }
+  state.langs[k]=Math.min(100,lv+10);
+  addLog('اتعلمت '+def.name+' (+10).');
+  saveState(); render();
+}
+function takeExam(k){
+  var def=null;
+  for(var i=0;i<EXAMS.length;i++){ if(EXAMS[i].k===k) def=EXAMS[i]; }
+  if(!def) return;
+  if(state.exams[k]){ alert('انت ناجح فيه خلاص.'); return; }
+  if(!payAmount(def.cost,'امتحان '+def.name)){ alert('محتاج '+fmt(def.cost)+' ج.م.'); return; }
+  var prep = (state.skills.wisdom||0) + (state.skills.business||0) + (state.skills.lang||0);
+  var score = Math.round(20 + prep*0.15 + (state.traits.wisdom)*0.2 + Math.random()*30);
+  if(score>=def.need){
+    state.exams[k]=true;
+    state.cash += def.prize;
+    state.traits.rep=Math.min(100,state.traits.rep+3);
+    addLog('نجحت في '+def.name+' بدرجة '+score+' وخدت '+fmt(def.prize)+' ج.م.');
+    alert('نجحت! درجة '+score+' — '+def.desc);
+  } else {
+    addLog('امتحان '+def.name+': درجة '+score+' (محتاج '+def.need+').');
+    alert('درجتك '+score+' والمطلوب '+def.need+'. ذاكر أكتر وحاول تاني.');
+  }
+  saveState(); render();
+}
+function moveCity(){
+  if(state.place==='city'){ alert('انت في المدينة خلاص.'); return; }
+  if(wealth()<CITY_UNLOCK_WEALTH){ alert('المدينة بتفتح عند ثروة '+fmt(CITY_UNLOCK_WEALTH)+' ج.م.'); return; }
+  if(!confirm('هتنتقل المدينة؟ الفرص والدخل هيكبروا، بس المصاريف كمان.')) return;
+  state.place='city';
+  addLog('انتقلت المدينة.');
+  saveState(); render();
+}
 function takeLoan(){
   var amount=Math.max(2000, Math.round(wealth()*0.3));
   if(!confirm('قرض '+fmt(amount)+' ج.م بفايدة 1.2% يومي. تمام؟')) return;
@@ -2566,6 +2704,9 @@ function headerHtml(){
     html += '<div class="small" style="margin-top:8px;color:#ff9b9b">عليك دين: <b dir="ltr">'
           + fmt(state.debt)+' ج.م</b> — الفايدة 1.2% يومي</div>';
   }
+  html += '<div class="small muted" style="margin-top:6px">'
+        + '📍 '+(cityOpen()?'المدينة':'القرية')+' · الشهرة: '+esc(fameName())
+        + ' · الامتحانات الناجحة: '+examCount()+'/'+EXAMS.length+'</div>';
   html += '<div class="clockline">'+phaseBadge()
         + '<button class="music-btn'+(music.on?' on':'')+'" onclick="__music()">'
         + (music.on?'🎵 الموسيقى شغالة':'🔇 الموسيقى مقفولة')+'</button>'
@@ -2803,7 +2944,27 @@ function skillsHtml(){
           + '</div>';
   }
   html += '<div class="small muted">كل مستوى بيرفع نسبة نجاحك في المواقف المرتبطة لحد +15%.</div></div>';
+  html += '<div class="panel"><h3>اللغات</h3>';
+  for(var li=0;li<LANGS.length;li++){
+    var L=LANGS[li], lv2=state.langs[L.k]||0;
+    html += '<div class="trait"><span>'+esc(L.name)+'</span><div class="tbar"><div class="tfill r4" style="width:'+lv2+'%"></div></div><b>'+lv2+'</b></div>';
+    html += '<div style="display:flex;justify-content:space-between;margin-bottom:8px">'
+          + '<span class="small muted">بتفتح فرص سفر ومستثمرين أجانب</span>'
+          + (lv2<100? '<button class="btn ghost small-btn" onclick="__lang(\''+L.k+'\')">اتعلم ('+fmt(Math.round(L.cost*(1+lv2/100)))+')</button>' : '')
+          + '</div>';
+  }
+  html += '</div>';
   html += '<div class="panel"><h3>المدرسة والامتحانات</h3>';
+  for(var ei=0;ei<EXAMS.length;ei++){
+    var E=EXAMS[ei], done=state.exams[E.k];
+    html += '<div class="kv"><span>'+esc(E.name)+' — '+esc(E.desc)+'</span>'
+          + '<b>'+(done?'✅':'محتاج '+E.need)+'</b></div>';
+    if(!done) html += '<button class="btn ghost small-btn" style="margin:4px 0 10px" onclick="__exam2(\''+E.k+'\')">امتحن ('+fmt(E.cost)+' ج.م)</button>';
+  }
+  html += '<div class="small muted">كل شهادة بتزود دخلك اليومي وبتفتح فرص أعلى.</div>';
+  html += '</div>';
+  if(!cityOpen()) html += '<button class="btn" onclick="__city()">انتقل المدينة (يفتح عند '+fmt(CITY_UNLOCK_WEALTH)+')</button>';
+  html += '<div class="panel"><h3>سجل الشهادات</h3>';
   html += '<div class="kv"><span>أعلى درجة</span><b dir="ltr">'+state.cert.score+'</b></div>';
   html += '<div class="kv"><span>شهادة</span><b>'+(state.cert.passed?'معاك شهادة ✅':'لسه')+'</b></div>';
   html += '<div class="kv"><span>عدد المحاولات</span><b dir="ltr">'+state.cert.attempts+'</b></div>';
@@ -2822,12 +2983,19 @@ function originHtml(){
   html += '<div class="kv"><span>البيت</span><b>'+(o.house?'بيت ملكهم':'إيجار')+'</b></div>';
   html += '</div>';
   html += '<div class="panel"><h3>أهلك</h3>';
-  html += '<div class="asset"><div><div class="asset-name">'+esc(o.father.name)+' — أب</div><div class="small muted">'+o.father.age+' سنة · صحته '+o.father.health+'%</div></div></div>';
-  html += '<div class="asset"><div><div class="asset-name">'+esc(o.mother.name)+' — أم</div><div class="small muted">'+o.mother.age+' سنة · صحتها '+o.mother.health+'%</div></div></div>';
-  for(var i=0;i<o.siblings.length;i++){
-    var sb=o.siblings[i];
-    html += '<div class="asset"><div><div class="asset-name">'+esc(sb.name)+' — '+esc(sb.role)+'</div><div class="small muted">'+sb.age+' سنة</div></div></div>';
+  var fam=[{m:o.father, role:'أب', idx:0},{m:o.mother, role:'أم', idx:1}];
+  for(var si=0;si<(o.siblings||[]).length;si++) fam.push({m:o.siblings[si], role:o.siblings[si].role, idx:si+2});
+  for(var fi=0;fi<fam.length;fi++){
+    var f=fam[fi], mm=f.m;
+    html += '<div class="card" style="padding:10px;margin:8px 0">';
+    html += '<div class="asset-name">'+esc(mm.name)+' — '+esc(f.role)+'</div>';
+    html += '<div class="small muted">'+Math.floor(mm.age)+' سنة · تعليم '+Math.round(mm.edu||0)+'/100 · شغل: '+esc(mm.job||'—')+' · مستوى '+(mm.level||1)+'</div>';
+    html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">';
+    html += '<button class="btn ghost small-btn" onclick="__famedu('+f.idx+')">صرف على تعليمه ('+fmt(400*(Math.floor((mm.edu||0)/20)+1))+')</button>';
+    html += '<button class="btn ghost small-btn" onclick="__famjob('+f.idx+')">شغّله (600)</button>';
+    html += '</div></div>';
   }
+  html += '<div class="small muted">تعليمهم وشغلهم بيرفعوا مساعدتهم ليك كل يوم، ويرفعوا حال العيلة.</div>';
   html += '<button class="btn" style="margin-top:10px" onclick="__help(500)">ساعدهم بـ 500 ج.م</button>';
   html += '<button class="btn ghost" style="margin-top:8px" onclick="__help(2000)">ساعدهم بـ 2,000 ج.م</button>';
   html += '<button class="btn ghost" style="margin-top:8px" onclick="__help(10000)">ساعدهم بـ 10,000 ج.م</button>';
@@ -3002,6 +3170,11 @@ window.__hire=hireEmp;
 window.__fire=fireEmp;
 window.__loan=takeLoan;
 window.__deposit=bankDeposit;
+window.__famedu=famEdu;
+window.__famjob=famJob;
+window.__lang=learnLang;
+window.__exam2=takeExam;
+window.__city=moveCity;
 window.__withdraw=bankWithdraw;
 window.__invbuy=invBuy;
 window.__invsell=invSell;
