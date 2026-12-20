@@ -3282,8 +3282,10 @@ function settleMarkets(days, lines){
 
   /* العملات والدهب: الدولار يقود */
   var dMove=(Math.random()*2-1)*0.012*Math.sqrt(days);
+  if(!state.fx.prev) state.fx.prev={};
   for(i=0;i<FX_DEFS.length;i++){
     k=FX_DEFS[i].k;
+    state.fx.prev[k]=state.fx.price[k];
     var pv=state.fx.price[k]*(1+0.05*days)*(1+FX_DEFS[i].corr*dMove+(Math.random()*2-1)*FX_DEFS[i].vol*0.5*Math.sqrt(days));
     if(pv<FX_DEFS[i].base*0.25) pv=FX_DEFS[i].base*0.25;
     if(pv>FX_DEFS[i].base*40) pv=FX_DEFS[i].base*40;
@@ -3546,10 +3548,11 @@ function marketsHtml(){
   html += '<div class="small muted">الدولار بيقود السوق: لما يطلع الدهب بيطلع معاه، واليورو بيتحرك معاهم بنص الحركة. هامش شراء/بيع 1.5–2%.</div>';
   for(var f=0;f<FX_DEFS.length;f++){
     var fx=FX_DEFS[f], fp=state.fx.price[fx.k], fq=state.fx.qty[fx.k]||0;
-    var chg=Math.round((fp/fx.base-1)*1000)/10;
+    var prevP=(state.fx.prev&&state.fx.prev[fx.k])?state.fx.prev[fx.k]:fx.base;
+    var chg=Math.round((fp/prevP-1)*1000)/10;
     html += '<div class="asset"><div><div class="asset-name">'+esc(fx.name)+'</div>'
-          + '<div class="small muted">السعر: <b dir="ltr">'+fmt(fp)+'</b> ج.م · تغيّر عن الأصل '
-          + '<span style="color:'+(chg>=0?'#9bff9b':'#ff9b9b')+'">'+(chg>=0?'+':'')+chg+'%</span></div>'
+          + '<div class="small muted">السعر: <b dir="ltr">'+fmt(fp)+'</b> ج.م · تغيّر عن آخر تسوية '
+          + '<span style="color:'+(chg>=0?'#9bff9b':'#ff9b9b')+'">'+(chg>=0?'+':'')+chg+'%</span> · الأساس '+fmt(fx.base)+'</div>'
           + '<div class="small muted">معاك: '+(fq>0? Math.round(fq*1000)/1000+' '+fx.unit+' ≈ '+fmt(fq*fp)+' ج.م' : 'لا شيء')+'</div></div>'
           + '<div style="text-align:left;min-width:120px">'
           + '<button class="btn ghost small-btn" onclick="__fxbuy(\''+fx.k+'\',0.1)">اشتري 10%</button>'
