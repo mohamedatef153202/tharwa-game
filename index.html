@@ -602,9 +602,10 @@ var COMPANIES = [
 var COM = ['أسمنت','حديد','قطن','أرز','موبايلات','دهب','دواجن','أدوية','أقمشة','سكر',
            'شاي','أخشاب','بلاستيك','أسماك','خضروات','سيارات','أجهزة كهربائية','ورق',
            'زيوت','ألبان','مكسرات','جلود','كيماويات','مستلزمات طبية'];
-var PARTIES = ['تاجر','مصنع','مستثمر','منافس','وكيل','شركة شحن','مزرعة','مورد','تاجر جملة','مستورد'];
+var PARTIES = ['تاجر','مصنع','مستثمر','منافس','وكيل','شركة شحن','مزرعة','مورد','تاجر جملة','مستورد','سمسار','تاجر خضار','شركة مقاولات','معرض سيارات','تاجر أقمشة','مخزن جملة'];
 var CITIES = ['الإسكندرية','طنطا','أسيوط','بورسعيد','دمياط','المنصورة','أسوان','العاشر من رمضان',
-              'الفيوم','سوهاج','بنها','الإسماعيلية'];
+              'الفيوم','سوهاج','بنها','الإسماعيلية','دمنهور','الزقازيق','ملوي','كفر الشيخ',
+              'شبين الكوم','بني سويف','مرسى مطروح','الأقصر'];
 var SIZES = [0.6, 0.85, 1.0, 1.2, 1.45];
 var SIZE_NAMES = ['صفقة صغيرة','صفقة متوسطة','صفقة كبيرة','صفقة ضخمة','صفقة عالمية'];
 var PCTS = [5,10,15,20,25,30];
@@ -2345,6 +2346,27 @@ function loadAgeEvents(){
   }
 }
 
+/* ---------- 3.9: منع تكرار الأحداث ---------- */
+function hashStr(s){
+  var h=5381;
+  for(var i=0;i<s.length;i++){ h=((h*33)^s.charCodeAt(i))>>>0; }
+  return h;
+}
+var SEEN_SET = {};
+function seenRebuild(){
+  SEEN_SET = {};
+  var a = (state && state.seen) ? state.seen : [];
+  for(var i=0;i<a.length;i++) SEEN_SET[a[i]]=1;
+}
+function seenHas(h){ return SEEN_SET[h]===1; }
+function seenAdd(h){
+  if(SEEN_SET[h]===1) return;
+  SEEN_SET[h]=1;
+  if(!state.seen) state.seen=[];
+  state.seen.push(h);
+  if(state.seen.length>5000) state.seen.splice(0, state.seen.length-5000);
+}
+
 /* ---------- 3.2: بوابات العمر ---------- */
 function ageBand(){
   var a = state.ageNum || 20;
@@ -2408,7 +2430,7 @@ function availableFor(phase){
     if(tp!=='both' && tp!==phase) continue;
     if((s.min||0)>ti) continue;
     if(s.rare && ti<3) continue;
-    if(state.seen.indexOf(s.id)>=0) continue;
+    if(seenHas(hashStr(s.id))) continue;
     if(!sitAllowed(s)) continue;
     out.push(s);
   }
@@ -2465,16 +2487,20 @@ function genSituation(phase, r){
   mkMarket();
   var mktPx = state.market.commod[com] || 0;
   var offerPx = Math.round(mktPx * (0.74 + r()*0.30));
+  var sig = 'g|'+tpl.t+'|'+com+'|'+party+'|'+place+'|'+pct+'|'+sizeIdx;
+  if(seenHas(hashStr(sig)) && (state.genTries||0) < 40){
+    state.genTries = (state.genTries||0)+1;
+    var again = genSituation(phase, r);
+    state.genTries = 0;
+    return again;
+  }
+  state.genTries = 0;
   return {id:'g'+state.seed+'_'+state.genN, type:tpl.type, text:head, opts:opts, gen:true,
-    com:com, mktPx:mktPx, offerPx:offerPx};
+    com:com, mktPx:mktPx, offerPx:offerPx, sig:sig};
 }
 function pickSituation(phase, rnd2){
   var pool = availableFor(phase);
-  if(!pool.length){
-    state.seen = [];
-    pool = availableFor(phase);
-    if(!pool.length) return null;
-  }
+  if(!pool.length) return null;
   var total=0, weights=[];
   for(var i=0;i<pool.length;i++){
     var w = typeWeight(pool[i].type) * (pool[i].rare?0.35:1) * (pool[i].band?(ageBand()==='child'?8:2.5):1);
@@ -2553,13 +2579,19 @@ function ensureCard(){
   var sit = null;
   if((state.ageNum||20) >= 25 && state.invChatDay !== todayKey() && Math.random() < 0.35){
     state.invChatDay = todayKey();
-    sit = genInvestorCard();
+    var invTries = 0;
+    do { sit = genInvestorCard(); invTries++; }
+    while(sit && seenHas(hashStr(sit.sig)) && invTries < 8);
   }
   if(!sit && GEN_TPL && Math.random() < 0.45) sit = genSituation(ph, rr);
   if(!sit) sit = pickSituation(ph);
+  if(!sit){
+    /* احتياطي: لو البنك خلص والمولّد مش لاقي تركيبة جديدة، اسمح بموقف متكرر بدل شاشة فاضية */
+    sit = genSituation(ph, null);
+  }
   if(!sit){ state.current=null; return; }
   hardenOpts(sit);
-  state.seen.push(sit.id);
+  seenAdd(hashStr(sit.sig || sit.id));
   state.current = {phase:ph, card:buildCard(sit)};
   saveState();
 }
@@ -2694,6 +2726,7 @@ function genInvestorCard(){
   var bestLang=0; for(var lk in state.langs){ if(state.langs[lk]>bestLang) bestLang=state.langs[lk]; }
   if(inv.needLang && bestLang<inv.needLang) missing.push('لغة أجنبية '+inv.needLang+'+ (أعلى لغة عندك '+bestLang+')');
   var passed = missing.length===0;
+  inv.sig = 'inv|'+inv.name+'|'+inv.persona+'|'+inv.topic+'|'+inv.needW;
   var body = inv.name+' ('+inv.persona+') — '+inv.bg+'. بيسأل عن '+inv.topic+'.';
   var opts=[];
   if(passed){
@@ -2713,7 +2746,7 @@ function genInvestorCard(){
       {l:'امشي', r:'none', rel:0, w:{c:0,t:'مشيت.',a:0}, f:{c:0,t:'مشيت.',a:0}}
     ];
   }
-  return {id:'inv_'+Date.now(), type:'مستثمر', text:body, opts:opts};
+  return {id:'inv_'+Date.now(), type:'مستثمر', text:body, opts:opts, sig:inv.sig};
 }
 function chooseOption(idx){
   var cur = state.current;
@@ -5011,6 +5044,7 @@ window.__closeAbsence=closeAbsence;
 
 loadAgeEvents();
 state = loadState();
+if(state){ seenRebuild(); }
 if(state){ catchUp(); }
 lastPhase = state ? phaseNow() : null;
 render();
