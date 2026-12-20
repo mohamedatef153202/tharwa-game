@@ -2129,6 +2129,7 @@ function newState(ageId, jobObj, name, origin){
     realty: [], district: {}, smug: {}, fx: {}, funds: {}, certs: [], projects: [],
     positions: [], connections: [], mega: [], results: [],
     team: [], company: {name:'مكتب صغير', level:1, manager:null, rep:50, log:[]}, candidates: [],
+    market: {commod:{}, hist:{}},
     assets:[], family:[], seen:[], debt:0, lastSettle:Date.now(), bankrupt:false, day:todayKey(), lastSeen:Date.now(),
     decisions:{market:DAY_DECISIONS, night:NIGHT_DECISIONS},
     current:null, result:null, log:[]
@@ -2181,6 +2182,7 @@ function advanceCalendarDays(days){
 }
 function newGameDay(){
   advanceCalendarDays(1);
+  marketDaily(1);
   settle(1, true);
   if(state.retired) addLog('وصلت سن الاعتزال ('+RETIRE_AGE+' سنة).');
   saveState();
@@ -2192,6 +2194,7 @@ function catchUp(){
   if(days < 0.05) return 0;
   if(days > 400) days = 400;
   advanceCalendarDays(days);
+  marketDaily(days);
   settle(days, days < 0.9);
   return days;
 }
@@ -2453,7 +2456,11 @@ function genSituation(phase, r){
       w:{c:d[2]*mult, t:fillT(d[4]), a:0}, f:{c:d[3]*mult, t:fillT(d[5])}});
   }
   var head = fillT(tpl.t) + ' (' + SIZE_NAMES[sizeIdx] + ')';
-  return {id:'g'+state.seed+'_'+state.genN, type:tpl.type, text:head, opts:opts, gen:true};
+  mkMarket();
+  var mktPx = state.market.commod[com] || 0;
+  var offerPx = Math.round(mktPx * (0.74 + r()*0.30));
+  return {id:'g'+state.seed+'_'+state.genN, type:tpl.type, text:head, opts:opts, gen:true,
+    com:com, mktPx:mktPx, offerPx:offerPx};
 }
 function pickSituation(phase, rnd2){
   var pool = availableFor(phase);
@@ -2523,7 +2530,7 @@ function buildCard(sit, r){
   /* ترتيب عشوائي */
   for(var i=opts.length-1;i>0;i--){ var j=Math.floor((r?r():Math.random())*(i+1)); var t=opts[i]; opts[i]=opts[j]; opts[j]=t; }
   return {
-    id: sit.id, type: sit.type, scale: scale,
+    id: sit.id, type: sit.type, scale: scale, com: sit.com, mktPx: sit.mktPx, offerPx: sit.offerPx,
     title: fill(sit.text).slice(0,48) + '…',
     body: fill(sit.text),
     opts: opts
@@ -3309,7 +3316,8 @@ function tabsHtml(){
        + '<button class="tab'+(ui.tab==='family'?' on':'')+'" onclick="__tab(\'family\')">عيلتي</button>'
        + '<button class="tab'+(ui.tab==='markets'?' on':'')+'" onclick="__tab(\'markets\')">أسواق</button>'
        + '<button class="tab'+(ui.tab==='influence'?' on':'')+'" onclick="__tab(\'influence\')">النفوذ</button>'
-       + '<button class="tab'+(ui.tab==='team'?' on':'')+'" onclick="__tab(\'team\')">الفريق</button></div>';
+       + '<button class="tab'+(ui.tab==='team'?' on':'')+'" onclick="__tab(\'team\')">الفريق</button>'
+       + '<button class="tab'+(ui.tab==='market'?' on':'')+'" onclick="__tab(\'market\')">السوق</button></div>';
 }
 function traitsHtml(){
   var t = state.traits;
@@ -3326,6 +3334,13 @@ function traitsHtml(){
 function cardHtml(card){
   var html = '<div class="card"><div class="card-kicker">موقف '+esc(card.type)+' · نسبة كل خيار حسب المخاطرة ومهارتك وسمعتك ونفوذك</div>';
   html += '<div class="card-text" style="font-size:16px">'+esc(card.body)+'</div>';
+  if(card.com && card.mktPx){
+    var diff = Math.round((card.offerPx/card.mktPx-1)*1000)/10;
+    html += '<div class="why" style="margin-top:8px">سعر السوق النهاردة: <b dir="ltr">'+fmt(card.mktPx)+'</b> ج.م · '
+          + 'سعر العرض: <b dir="ltr">'+fmt(card.offerPx)+'</b> ج.م · الفرق: '
+          + '<span style="color:'+(diff<=0?'#9bff9b':'#ff9b9b')+'">'+(diff>0?'+':'')+diff+'%</span>'
+          + (diff<=0?' (العرض كسبان)':' (العرض أغلى من السوق)')+'</div>';
+  }
   for(var i=0;i<card.opts.length;i++){
     var o = card.opts[i];
     var up = Math.round(state.cash*(o.w.c||0)*card.scale);
@@ -3705,6 +3720,8 @@ function mkInit(s){
   if(!s.team) s.team=[];
   if(!s.company) s.company={name:'مكتب صغير', level:1, manager:null, rep:50, log:[]};
   if(!s.candidates) s.candidates=[];
+  if(!s.market || !s.market.commod){ s.market={commod:{}, hist:{}}; }
+  mkMarket(s);
   return s;
 }
 
@@ -4014,6 +4031,100 @@ function projStart(k, share){
 }
 
 /* ---------- واجهة الأسواق ---------- */
+/* ---------- 3.6: شاشة السوق ---------- */
+function mkMarket(st){
+  st = st || state;
+  if(!st) return;
+  if(!st.market) st.market={commod:{}, hist:{}};
+  if(!st.market.commod) st.market.commod={};
+  if(!st.market.hist) st.market.hist={};
+  for(var i=0;i<COM.length;i++){
+    var k=COM[i];
+    if(st.market.commod[k]===undefined){
+      st.market.commod[k]=Math.round((400 + (i*137)%1800) * (1+(st.infl||1)*0.2));
+    }
+    if(!st.market.hist[k]) st.market.hist[k]=[st.market.commod[k]];
+  }
+}
+function marketDaily(days){
+  mkMarket();
+  var i, k;
+  for(i=0;i<COM.length;i++){
+    k=COM[i];
+    var p=state.market.commod[k];
+    p = p*(1+0.05*days)*(1+(Math.random()*2-1)*0.06*Math.sqrt(days));
+    if(p<50) p=50;
+    state.market.commod[k]=Math.round(p);
+    var h=state.market.hist[k]||[];
+    h.push(Math.round(p));
+    while(h.length>7) h.shift();
+    state.market.hist[k]=h;
+  }
+  var fxh=state.market.hist;
+  for(i=0;i<FX_DEFS.length;i++){
+    var fk='fx_'+FX_DEFS[i].k;
+    if(!fxh[fk]) fxh[fk]=[];
+    fxh[fk].push(Math.round(state.fx.price[FX_DEFS[i].k]*100)/100);
+    while(fxh[fk].length>7) fxh[fk].shift();
+  }
+  for(i=0;i<DISTRICTS.length;i++){
+    var dk='d_'+DISTRICTS[i].k;
+    if(!fxh[dk]) fxh[dk]=[];
+    fxh[dk].push(Math.round(state.district[DISTRICTS[i].k].idx));
+    while(fxh[dk].length>7) fxh[dk].shift();
+  }
+}
+function sparkline(hist, color){
+  if(!hist || hist.length<2) return '';
+  var w=90, h=26, min=Math.min.apply(null,hist), max=Math.max.apply(null,hist);
+  var rng=(max-min)||1, pts=[];
+  for(var i=0;i<hist.length;i++){
+    var x=Math.round(i*(w/(hist.length-1)));
+    var y=Math.round(h-((hist[i]-min)/rng)*h);
+    pts.push(x+','+y);
+  }
+  var up = hist[hist.length-1] >= hist[0];
+  return '<svg class="spark" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'">'
+    + '<polyline fill="none" stroke="'+(color||(up?'#9bff9b':'#ff9b9b'))+'" stroke-width="1.6" points="'+pts.join(' ')+'"/></svg>';
+}
+function pctChange(hist){
+  if(!hist || hist.length<2) return 0;
+  var a=hist[hist.length-2], b=hist[hist.length-1];
+  if(!a) return 0;
+  return Math.round((b/a-1)*1000)/10;
+}
+function marketRow(name, price, hist, unit){
+  var ch=pctChange(hist), up=ch>=0;
+  return '<div class="asset"><div><div class="asset-name">'+esc(name)+'</div>'
+    + '<div class="small muted">'+(up?'▲':'▼')+' '+Math.abs(ch)+'% اليوم · آخر 7 أيام</div></div>'
+    + '<div style="text-align:left"><div class="asset-val" dir="ltr">'+fmt(price)+' '+(unit||'ج.م')+'</div>'
+    + sparkline(hist)+'</div></div>';
+}
+function marketHtml(){
+  mkMarket();
+  var html='<div class="panel"><h3>السوق</h3>';
+  html += '<div class="small muted">دي نفس الأرقام اللي المولّد بيستخدمها في الصفقات — مفيش سعرين مختلفين. بتتحرك كل يوم لعبة ومع التضخم.</div></div>';
+  html += '<div class="panel"><h3>السلع</h3>';
+  for(var i=0;i<COM.length;i++){
+    var k=COM[i];
+    html += marketRow(k, state.market.commod[k], state.market.hist[k], 'ج.م');
+  }
+  html += '</div>';
+  html += '<div class="panel"><h3>العملات والدهب</h3>';
+  for(var f=0;f<FX_DEFS.length;f++){
+    var d=FX_DEFS[f];
+    html += marketRow(d.name, Math.round(state.fx.price[d.k]*100)/100, state.market.hist['fx_'+d.k], d.unit);
+  }
+  html += '</div>';
+  html += '<div class="panel"><h3>مؤشرات العقارات</h3>';
+  for(var ds=0;ds<DISTRICTS.length;ds++){
+    var dd=DISTRICTS[ds];
+    html += marketRow(dd.name, Math.round(state.district[dd.k].idx), state.market.hist['d_'+dd.k], 'نقطة');
+  }
+  html += '</div>';
+  return html;
+}
+
 /* ---------- 3.5: فريق العمل والشركة ---------- */
 function gradeIdx(k){ for(var i=0;i<GRADES.length;i++){ if(GRADES[i].k===k) return i; } return 0; }
 function gradeOf(k){ for(var i=0;i<GRADES.length;i++){ if(GRADES[i].k===k) return GRADES[i]; } return GRADES[0]; }
@@ -4507,6 +4618,8 @@ function renderGame(){
     html += influenceHtml();
   } else if(ui.tab==='team'){
     html += teamHtml();
+  } else if(ui.tab==='market'){
+    html += marketHtml();
   } else {
     if(state.result) html += resultHtml();
     else if(state.current && state.current.card) html += cardHtml(state.current.card);
