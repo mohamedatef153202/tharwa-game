@@ -17,7 +17,10 @@ body:before{
   content:"";position:fixed;top:0;left:0;right:0;height:3px;
   background:linear-gradient(90deg,#8a6d1f,#d4af37,#f5e2a0,#d4af37,#8a6d1f);z-index:50;
 }
-.wrap{max-width:760px;margin:0 auto;padding:14px 14px 40px}
+#sky{position:fixed;top:0;left:0;width:100%;height:300px;z-index:0;pointer-events:none;display:block}
+body.is-night{background:#07070b}
+body.is-day{background:#0b0d11}
+.wrap{max-width:760px;margin:0 auto;padding:14px 14px 40px;position:relative;z-index:1}
 h1,h2,h3{margin:0;font-weight:700}
 .gold{color:#d4af37}
 .muted{color:#9b927f}
@@ -74,7 +77,7 @@ h1,h2,h3{margin:0;font-weight:700}
 .age-desc{font-size:12px;color:#a99f8b;line-height:1.5}
 .inp{width:100%;padding:14px;border-radius:12px;border:1px solid rgba(212,175,55,.3);
   background:#0f0e12;color:#f0e6d2;font-family:inherit;font-size:16px}
-.topbar{background:#121116;border:1px solid rgba(212,175,55,.25);border-radius:16px;
+.topbar{background:rgba(18,17,22,.74);border:1px solid rgba(212,175,55,.25);border-radius:16px;
   padding:12px 14px;margin-bottom:12px}
 .topbar-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .tier{font-size:16px;font-weight:700;color:#f5e2a0}
@@ -86,6 +89,9 @@ h1,h2,h3{margin:0;font-weight:700}
 .stat-l{font-size:11.5px;color:#9b927f}
 .stat-v{font-size:17px;font-weight:700;color:#fff}
 .gold-stat .stat-v{color:#f5e2a0}
+.daybar{position:relative;height:5px;border-radius:3px;background:#1a1820;margin:8px 0 4px;overflow:hidden}
+.daybar-fill{height:100%;background:linear-gradient(90deg,#f0c060,#d4af37);border-radius:3px;transition:width .9s linear}
+.daybar-night{position:absolute;top:0;right:66.66%;bottom:0;background:rgba(60,80,140,.35);width:33.34%}
 .clockline{display:flex;justify-content:space-between;align-items:center;gap:8px;
   margin-top:8px;flex-wrap:wrap}
 .phase{font-size:12.5px;padding:5px 10px;border-radius:20px;font-weight:700;
@@ -179,6 +185,7 @@ h1,h2,h3{margin:0;font-weight:700}
 </style>
 </head>
 <body>
+<canvas id="sky"></canvas>
 <div class="wrap" id="app"></div>
 <script>
 /* بيانات اللعبة: أعمار، فئات وظائف، وظائف، قوالب بطاقات، بطاقات عامة */
@@ -1731,8 +1738,11 @@ var PROJECTS = [
 'use strict';
 
 var SAVE_KEY = 'tharwa_save_v3';
-var MARKET_OPEN_MIN = 600, MARKET_CLOSE_MIN = 870;
-var NIGHT_START_MIN = 1200, NIGHT_END_MIN = 120;
+var GAME_DAY_SECONDS = 240;          /* اليوم في اللعبة = 4 دقايق حقيقية */
+var DAY_PHASE_MIN = 960;             /* نهار 2:40 = 960 دقيقة لعب */
+var GAME_MIN_PER_SEC = 6;            /* كل ثانية حقيقية = 6 دقايق في اللعبة */
+var DAYS_PER_YEAR = 360;             /* 360 يوم لعبة = سنة من عمر اللاعب */
+var DAY_DECISIONS = 14, NIGHT_DECISIONS = 6;  /* 20 فرصة في اليوم */
 var MARRIAGE_MIN_WEALTH = 40000;
 var MONTH_DAYS = 30;
 var RETIRE_AGE = 70;
@@ -1775,10 +1785,18 @@ function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
 
 function phaseNow(){
   if(DEV.phase) return DEV.phase;
-  var m = minutesOfDay(new Date());
-  if(m>=MARKET_OPEN_MIN && m<MARKET_CLOSE_MIN) return 'market';
-  if(m>=NIGHT_START_MIN || m<NIGHT_END_MIN) return 'night';
-  return 'idle';
+  if(!state) return 'market';
+  return (state.gmin||0) >= DAY_PHASE_MIN ? 'night' : 'market';
+}
+function gclock(){
+  var gm = state ? (state.gmin||0) : 0;
+  return timeStr((360+gm)%1440);
+}
+function phaseLeftSec(){
+  var gm = state ? (state.gmin||0) : 0;
+  var sp = state ? (state.speed||1) : 1;
+  var left = gm < DAY_PHASE_MIN ? (DAY_PHASE_MIN-gm) : (1440-gm);
+  return Math.max(0, Math.round(left/GAME_MIN_PER_SEC/sp));
 }
 
 /* ---------- الحالة ---------- */
@@ -1822,8 +1840,7 @@ function dailyIncome(){
   return Math.round((j.income * ageMul * repMul * placeMul * bonus + familyHelp()) * (state.infl||1));
 }
 function decisionsCap(ph){
-  var a = AGES[state.age] || AGES.young;
-  return ph==='market' ? a.market : a.night;
+  return ph==='night' ? NIGHT_DECISIONS : DAY_DECISIONS;
 }
 function saveState(){
   try{ state.lastSeen = Date.now(); localStorage.setItem(SAVE_KEY, JSON.stringify(state)); }catch(e){}
@@ -1849,8 +1866,8 @@ function loadState(){
     if(!s.seed) s.seed = Math.floor(Math.random()*2000000000);
     if(!s.genN) s.genN = 0;
     if(!s.v || s.v<4){
-      s.decisions = {market: (AGES[s.age]||AGES.young).market, night: (AGES[s.age]||AGES.young).night};
-      s.v = 5;
+      s.decisions = {market:DAY_DECISIONS, night:NIGHT_DECISIONS};
+      s.v = 7;
     }
     if(!s.log) s.log=[];
     if(!s.seen) s.seen=[];
@@ -1858,18 +1875,20 @@ function loadState(){
     if(!s.lastSettle) s.lastSettle=Date.now();
     if(s.bankrupt===undefined) s.bankrupt=false;
     if(!s.traits) s.traits={risk:50,wisdom:50,rep:50,family:50,greed:50};
-    if(!s.decisions) s.decisions={market:3,night:2};
+    if(!s.decisions) s.decisions={market:DAY_DECISIONS,night:NIGHT_DECISIONS};
     if(s.ageNum===undefined) s.ageNum=(AGES[s.age]||AGES.young).startAge||20;
     if(!s.yearNo) s.yearNo=1;
-    if(s.ageFrac===undefined) s.ageFrac=0;
     if(!s.infl) s.infl=1;
     if(s.retired===undefined) s.retired=false;
+    if(s.gday===undefined) s.gday=1;
+    if(s.gmin===undefined) s.gmin=0;
+    if(!s.speed) s.speed=1;
     mkInit(s);
     return s;
   }catch(e){ return null; }
 }
 function addLog(text){
-  state.log.unshift({t:timeStr(minutesOfDay(new Date())), text:text});
+  state.log.unshift({t:gclock(), text:text});
   if(state.log.length>40) state.log.length=40;
 }
 function makeOrigin(){
@@ -1926,7 +1945,8 @@ function newState(ageId, jobObj, name, origin){
     v:6, age:ageId, job:jobObj,
     seed: (function(){ var m=/[?&]seed=(\d+)/.exec(location.search); return m?parseInt(m[1],10):Math.floor(Math.random()*2000000000); })(),
     genN:0, name:(name||'محمد'), cash:cap, daysPlayed:0,
-    ageNum:(a.startAge||20), yearNo:1, ageFrac:0, infl:1, retired:false,
+    ageNum:(a.startAge||20), yearNo:1, infl:1, retired:false,
+    gday:1, gmin:0, speed:1,
     traits:{risk:50, wisdom:50, rep:50, family:50, greed:50},
     origin: origin || makeOrigin(),
     skills: {lang:0, business:0, negotiate:0, marketing:0, craft:0},
@@ -1940,7 +1960,7 @@ function newState(ageId, jobObj, name, origin){
     cert: {score:0, passed:false, attempts:0},
     realty: [], district: {}, smug: {}, fx: {}, funds: {}, certs: [], projects: [],
     assets:[], family:[], seen:[], debt:0, lastSettle:Date.now(), bankrupt:false, day:todayKey(), lastSeen:Date.now(),
-    decisions:{market:a.market, night:a.night},
+    decisions:{market:DAY_DECISIONS, night:NIGHT_DECISIONS},
     current:null, result:null, log:[]
   };
   mkInit(st);
@@ -1967,13 +1987,53 @@ function assetCostTotal(){
   for(var i=0;i<state.assets.length;i++){ if(!state.assets[i].broken) t += state.assets[i].cost; }
   return Math.round(t*(state.infl||1));
 }
-function settle(){
+/* ---------- تقويم اللعبة: 360 يوم = سنة ---------- */
+function advanceCalendarDays(days){
+  var whole = Math.floor(days);
+  state.gmin = (state.gmin||0) + Math.round((days-whole)*1440);
+  while(state.gmin >= 1440){ state.gmin -= 1440; whole++; }
+  state.gday = (state.gday||1) + whole;
+  var years = 0;
+  while(state.gday > DAYS_PER_YEAR){ state.gday -= DAYS_PER_YEAR; years++; }
+  if(years > 0){
+    state.yearNo = (state.yearNo||1) + years;
+    state.ageNum = (state.ageNum||20) + years;
+    var rate = INFL_BASE*(0.7+Math.random()*0.7);
+    state.infl = (state.infl||1)*Math.pow(1+rate, years);
+    addLog('عدّت '+years+' سنة: عندك '+state.ageNum+' سنة (السنة '+state.yearNo+'). التضخم '+Math.round(rate*100)+'% والأسعار والأجور اتحركوا.');
+    if(state.ageNum >= RETIRE_AGE) state.retired = true;
+  }
+  state.decisions = {market:decisionsCap('market'), night:decisionsCap('night')};
+  state.current = null;
+  return years;
+}
+function newGameDay(){
+  advanceCalendarDays(1);
+  settle(1, true);
+  if(state.retired) addLog('وصلت سن الاعتزال ('+RETIRE_AGE+' سنة).');
+  saveState();
+}
+function catchUp(){
   var now = Date.now();
   var last = state.lastSettle || now;
-  var hours = (now-last)/3600000;
-  if(hours < 0.25) return;
-  hours = Math.min(hours, 24*120);
-  var days = hours/24;
+  var days = (now-last)/(GAME_DAY_SECONDS*1000);
+  if(days < 0.05) return 0;
+  if(days > 400) days = 400;
+  advanceCalendarDays(days);
+  settle(days);
+  return days;
+}
+
+function settle(forcedDays, quiet){
+  var now = Date.now();
+  var days;
+  if(typeof forcedDays === 'number'){ days = forcedDays; }
+  else {
+    var last = state.lastSettle || now;
+    days = (now-last)/(GAME_DAY_SECONDS*1000);
+    if(days < 0.05) return;
+  }
+  if(days > 400) days = 400;
   var lines = [];
 
   var jobInc = Math.round(dailyIncome()*days);
@@ -2055,33 +2115,10 @@ function settle(){
     }
   }
 
-  /* السنة في اللعبة = يوم من أيام الواقع: العمر +1 والتاريخ +سنة */
-  state.ageFrac = (state.ageFrac||0) + days;
-  var yrs = Math.floor(state.ageFrac);
-  if(yrs > 0){
-    state.ageFrac -= yrs;
-    state.ageNum += yrs;
-    state.yearNo += yrs;
-    var inflRate = INFL_BASE*(0.7+Math.random()*0.7);
-    state.infl = (state.infl||1)*Math.pow(1+inflRate, yrs);
-    lines.push('عدّت '+yrs+' سنة: بقيت عندك '+state.ageNum+' سنة (السنة '+state.yearNo
-      + '). التضخم '+Math.round(inflRate*100)+'% والأسعار والأجور اتحركوا.');
-    if(state.ageNum >= RETIRE_AGE){
-      state.retired = true;
-      lines.push('وصلت سن الاعتزال ('+RETIRE_AGE+' سنة). اللعبة خلصت وعمرك اتحسب.');
-    }
-  }
-
-  if(todayKey() !== state.day){
-    state.day = todayKey();
-    state.decisions = {market:decisionsCap('market'), night:decisionsCap('night')};
-    state.current = null;
-  }
-
   state.lastSettle = now;
   if(lines.length){
     for(var l=0;l<lines.length;l++) addLog(lines[l]);
-    absenceLines = lines;
+    if(!quiet) absenceLines = lines;
   }
   if(state.debt > Math.max(5000, wealth()*1.5)) state.bankrupt = true;
   saveState();
@@ -2786,9 +2823,11 @@ function jobCardHtml(name, emoji, info, action){
 /* ---------- واجهة اللعبة ---------- */
 function phaseBadge(){
   var ph = phaseNow();
-  if(ph==='market') return '<span class="phase market">السوق مفتوح</span>';
-  if(ph==='night') return '<span class="phase night">وقت الليل</span>';
-  return '<span class="phase idle">السوق مقفول</span>';
+  var paused = !!(state && (state.current || state.result));
+  var label = ph==='night' ? '🌙 ليل' : '☀️ نهار';
+  var cls = ph==='night' ? 'night' : 'market';
+  return '<span class="phase '+cls+'">'+label+' · فاضل <b id="phaseleft">'+hms(phaseLeftSec())+'</b>'
+       + (paused?' · ⏸ الوقت واقف':'')+'</span>';
 }
 function headerHtml(){
   var ti = tierIndex(), cur=TIERS[ti], nxt=TIERS[ti+1]||null;
@@ -2799,7 +2838,7 @@ function headerHtml(){
   }
   var html = '<div class="topbar"><div class="topbar-row"><div class="tier">'+esc(cur.name)
            + ' · '+esc(state.job.name)+'</div><div class="clock" id="clock">'
-           + timeStr(minutesOfDay(new Date()))+'</div></div>';
+           + gclock()+'</div></div>';
   html += '<div class="stats"><div class="stat"><div class="stat-l">الرصيد (كاش)</div><div class="stat-v" dir="ltr">'
         + fmt(state.cash)+' ج.م</div></div><div class="stat gold-stat"><div class="stat-l">الثروة (رصيد + أصول)</div>'
         + '<div class="stat-v" dir="ltr">'+fmt(w)+' ج.م</div></div></div>';
@@ -2808,13 +2847,17 @@ function headerHtml(){
           + fmt(state.debt)+' ج.م</b> — الفايدة 1.2% يومي</div>';
   }
   html += '<div class="small muted" style="margin-top:6px">'
-        + '📍 '+(cityOpen()?'المدينة':'القرية')+' · '+state.ageNum+' سنة · السنة '+state.yearNo+' · الشهرة: '+esc(fameName())
-        + ' · الامتحانات الناجحة: '+examCount()+'/'+EXAMS.length+'</div>';
+        + '📍 '+(cityOpen()?'المدينة':'القرية')+' · '+state.ageNum+' سنة · السنة '+state.yearNo
+        + ' · يوم '+state.gday+'/'+DAYS_PER_YEAR+' · الشهرة: '+esc(fameName())
+        + ' · الامتحانات: '+examCount()+'/'+EXAMS.length+'</div>';
   html += '<div class="clockline">'+phaseBadge()
         + '<button class="music-btn'+(music.on?' on':'')+'" onclick="__music()">'
-        + (music.on?'🎵 الموسيقى شغالة':'🔇 الموسيقى مقفولة')+'</button>'
-        + '<span class="small muted">فرص السنة: سوق '
+        + (music.on?'🎵':'🔇')+'</button>'
+        + '<button class="music-btn" onclick="__speed()">⏩ ×'+(state.speed||1)+'</button>'
+        + '<span class="small muted">فرص اليوم: نهار '
         + state.decisions.market+' · ليل '+state.decisions.night+'</span></div>';
+  html += '<div class="daybar"><div class="daybar-fill" id="daybar" style="width:'
+        + Math.round((state.gmin||0)/1440*1000)/10+'%"></div><div class="daybar-night"></div></div>';
   html += '<div class="small muted" style="margin-top:6px">مفيش سقف للمكسب: كل صفقة بتتحسب على رصيدك، '
         + 'فكل ما تكبر المكاسب بتكبر معاك — وممكن تخسر كل حاجة برضه.</div>';
   html += '<div class="bar"><div class="bar-fill" style="width:'+pct+'%"></div></div>';
@@ -2883,30 +2926,25 @@ function resultHtml(){
   return html;
 }
 function nextEventInfo(){
-  var m=minutesOfDay(new Date());
-  var pts=[{m:600,l:'السوق يفتح'},{m:870,l:'السوق يقفل'},{m:1200,l:'قرارات الليل تبدأ'},{m:120,l:'وقت الليل يخلص'}];
-  var best=null;
-  for(var i=0;i<pts.length;i++){
-    var d=pts[i].m-m; if(d<=0) d+=1440;
-    if(!best||d<best.d) best={d:d,l:pts[i].l};
-  }
-  return best;
+  var gm = state ? (state.gmin||0) : 0;
+  var sp = state ? (state.speed||1) : 1;
+  var left = gm < DAY_PHASE_MIN ? (DAY_PHASE_MIN-gm) : (1440-gm);
+  return {l: gm < DAY_PHASE_MIN ? 'الليل يبدأ' : 'النهار يبدأ', d: Math.max(0, Math.round(left/GAME_MIN_PER_SEC/sp))};
 }
 function hms(sec){ sec=Math.max(0,Math.floor(sec)); return pad(Math.floor(sec/3600))+':'+pad(Math.floor((sec%3600)/60))+':'+pad(sec%60); }
 function waitPanelHtml(){
   var ph=phaseNow(), ev=nextEventInfo();
   var html='<div class="panel">';
   if(ph==='market'){
-    html += '<h3>خلصت قرارات السوق النهاردة</h3><div class="small muted">عندك '+decisionsCap('market')
-          + ' قرارات سوق في اليوم. رجعت بكرة 10 الصبح بمواقف جديدة.</div>';
-  } else if(ph==='night'){
-    html += '<h3>خلصت قرارات الليل النهاردة</h3><div class="small muted">عندك '+decisionsCap('night')
-          + ' قرارات ليل في اليوم. رجعت بكرة 8 بالليل.</div>';
+    html += '<h3>خلصت فرص النهار</h3><div class="small muted">عندك '+decisionsCap('market')
+          + ' فرصة نهار في اليوم. الوقت بيمشي لحد ما الليل يبدأ، وبعدين تيجي فرص الليل.</div>';
   } else {
-    html += '<h3>السوق مقفول دلوقتي</h3><div class="small muted">القرارات الاستثمارية من 10:00 لـ 14:30، '
-          + 'وقرارات التخطيط والعيلة من 20:00 لـ 02:00. الوقت بينهم للراحة ومراجعة أرقامك.</div>';
+    html += '<h3>خلصت فرص الليل</h3><div class="small muted">عندك '+decisionsCap('night')
+          + ' فرصة ليل في اليوم. استنى النهار يبدأ وتيجي فرص جديدة.</div>';
   }
-  html += '<div class="countdown" id="countdown">'+ev.l+' بعد '+hms(ev.d*60)+'</div></div>';
+  html += '<div class="countdown" id="countdown">'+ev.l+' بعد '+hms(ev.d)+'</div>'
+        + '<div class="small muted" style="margin-top:6px">الساعة في اللعبة: '+gclock()
+        + ' · اليوم '+state.gday+'/'+DAYS_PER_YEAR+' · السنة '+state.yearNo+'</div></div>';
   return html;
 }
 function portfolioHtml(){
@@ -3750,28 +3788,220 @@ function startCustom(){
 function resumeGame(){
   var s=loadState();
   if(!s) return;
-  state=s; settle(); render(); window.scrollTo(0,0);
+  state=s; catchUp(); render(); window.scrollTo(0,0);
 }
 function setTab(t){ ui.tab=t; render(); window.scrollTo(0,0); }
+function toggleSpeed(){
+  if(!state) return;
+  state.speed = state.speed===1 ? 2 : (state.speed===2 ? 4 : 1);
+  saveState(); render();
+}
+
+/* ---------- مشهد السماء: نهار/ليل بالكود (Canvas) ---------- */
+var SKY_STARS = null;
+function skyStars(){
+  if(SKY_STARS) return SKY_STARS;
+  var a=[], seed=987654321;
+  function rnd2(){ seed=(seed*1103515245+12345)&0x7fffffff; return seed/0x7fffffff; }
+  for(var i=0;i<70;i++) a.push({x:rnd2(), y:rnd2()*0.66, r:0.6+rnd2()*1.4, tw:rnd2()*6.28});
+  SKY_STARS=a; return a;
+}
+function hex2rgb(h){
+  return [parseInt(h.substr(1,2),16), parseInt(h.substr(3,2),16), parseInt(h.substr(5,2),16)];
+}
+var SKY_STOPS = [
+  {p:0.00, t:'#1d2a4d', b:'#f0a45e'},
+  {p:0.08, t:'#2a5f9e', b:'#c6e2f2'},
+  {p:0.35, t:'#1663c4', b:'#d3ebf8'},
+  {p:0.58, t:'#2f6fb5', b:'#ecd9ac'},
+  {p:0.66, t:'#3a2a5e', b:'#e8834a'},
+  {p:0.71, t:'#111a3c', b:'#25305c'},
+  {p:0.88, t:'#050a1f', b:'#0e1734'},
+  {p:1.00, t:'#1d2a4d', b:'#f0a45e'}
+];
+function skyColor(p){
+  var i=0;
+  for(i=0;i<SKY_STOPS.length-1;i++){ if(p>=SKY_STOPS[i].p && p<=SKY_STOPS[i+1].p) break; }
+  if(i>=SKY_STOPS.length-1) i=SKY_STOPS.length-2;
+  var a=SKY_STOPS[i], b=SKY_STOPS[i+1];
+  var f=(p-a.p)/((b.p-a.p)||1); if(f<0) f=0; if(f>1) f=1;
+  var ca=hex2rgb(a.t), cb=hex2rgb(b.t), da=hex2rgb(a.b), db=hex2rgb(b.b);
+  return {
+    top:'rgb('+Math.round(ca[0]+(cb[0]-ca[0])*f)+','+Math.round(ca[1]+(cb[1]-ca[1])*f)+','+Math.round(ca[2]+(cb[2]-ca[2])*f)+')',
+    bot:'rgb('+Math.round(da[0]+(db[0]-da[0])*f)+','+Math.round(da[1]+(db[1]-da[1])*f)+','+Math.round(da[2]+(db[2]-da[2])*f)+')'
+  };
+}
+function nightFactor(gm){
+  if(gm<900) return 0;
+  if(gm<1000) return (gm-900)/100;
+  if(gm<1330) return 1;
+  if(gm<1440) return 1-(gm-1330)/110;
+  return 0;
+}
+function drawSky(){
+  var cv=document.getElementById('sky');
+  if(!cv || !cv.getContext) return;
+  var W=cv.clientWidth||window.innerWidth||360, H=cv.clientHeight||300;
+  if(cv.width!==W || cv.height!==H){ cv.width=W; cv.height=H; }
+  var g=cv.getContext('2d');
+  if(!g) return;
+  var gm = state ? (state.gmin||0) : 120;
+  var p = gm/1440, nf = nightFactor(gm);
+  var col = skyColor(p);
+  var grad = g.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0, col.top); grad.addColorStop(1, col.bot);
+  g.fillStyle = grad; g.fillRect(0,0,W,H);
+
+  /* نجوم */
+  if(nf>0.02){
+    var st=skyStars();
+    for(var i=0;i<st.length;i++){
+      var s=st[i];
+      var tw=0.6+0.4*Math.sin((gm/60)+s.tw);
+      g.globalAlpha = nf*tw*0.9;
+      g.fillStyle='#fff8e0';
+      g.beginPath(); g.arc(s.x*W, s.y*H, s.r, 0, 6.2832); g.fill();
+    }
+    g.globalAlpha=1;
+  }
+
+  /* الشمس */
+  if(gm < DAY_PHASE_MIN+20){
+    var u = Math.max(0, Math.min(1, gm/DAY_PHASE_MIN));
+    var sx = W*(0.06+u*0.88), sy = H*0.86 - Math.sin(Math.PI*u)*H*0.62;
+    var gl = g.createRadialGradient(sx,sy,2,sx,sy,60);
+    gl.addColorStop(0,'rgba(255,236,170,0.95)');
+    gl.addColorStop(0.35,'rgba(255,196,90,0.45)');
+    gl.addColorStop(1,'rgba(255,170,60,0)');
+    g.fillStyle=gl; g.beginPath(); g.arc(sx,sy,60,0,6.2832); g.fill();
+    g.fillStyle = u<0.12 || u>0.9 ? '#ffcf7a' : '#fff4c9';
+    g.beginPath(); g.arc(sx,sy,16,0,6.2832); g.fill();
+  }
+
+  /* القمر */
+  if(gm >= DAY_PHASE_MIN){
+    var un = (gm-DAY_PHASE_MIN)/(1440-DAY_PHASE_MIN);
+    var mx = W*(0.1+un*0.8), my = H*0.82 - Math.sin(Math.PI*un)*H*0.55;
+    var mg = g.createRadialGradient(mx,my,2,mx,my,44);
+    mg.addColorStop(0,'rgba(240,240,255,0.85)');
+    mg.addColorStop(0.4,'rgba(200,210,255,0.25)');
+    mg.addColorStop(1,'rgba(180,190,255,0)');
+    g.fillStyle=mg; g.beginPath(); g.arc(mx,my,44,0,6.2832); g.fill();
+    g.fillStyle='#f2f2ff'; g.beginPath(); g.arc(mx,my,13,0,6.2832); g.fill();
+    g.fillStyle='rgba(215,215,240,0.55)';
+    g.beginPath(); g.arc(mx-4,my-3,3,0,6.2832); g.fill();
+    g.beginPath(); g.arc(mx+5,my+4,2.2,0,6.2832); g.fill();
+  }
+
+  /* سلويت القرية */
+  var baseY = H-6;
+  var sil = nf>0.5 ? 'rgba(9,10,16,0.95)' : 'rgba(34,32,42,0.85)';
+  g.fillStyle = sil;
+  /* أرضية */
+  g.fillRect(0, baseY-2, W, 8);
+  /* بيوت */
+  var houses = [
+    {x:0.03,w:0.10,h:0.16,roof:1},{x:0.14,w:0.08,h:0.12,roof:0},{x:0.23,w:0.11,h:0.19,roof:1},
+    {x:0.36,w:0.09,h:0.14,roof:0},{x:0.47,w:0.12,h:0.21,roof:1},{x:0.61,w:0.08,h:0.13,roof:0},
+    {x:0.70,w:0.10,h:0.17,roof:1},{x:0.82,w:0.09,h:0.15,roof:0},{x:0.92,w:0.07,h:0.12,roof:1}
+  ];
+  var win = [];
+  for(var h=0;h<houses.length;h++){
+    var o=houses[h], hw=o.w*W, hh=o.h*H, hx=o.x*W, hy=baseY-hh;
+    g.fillStyle = sil;
+    g.fillRect(hx, hy, hw, hh);
+    if(o.roof){
+      g.beginPath();
+      g.moveTo(hx-3, hy); g.lineTo(hx+hw/2, hy-hh*0.34); g.lineTo(hx+hw+3, hy);
+      g.closePath(); g.fill();
+    } else {
+      g.fillRect(hx+hw*0.2, hy-hh*0.14, hw*0.6, hh*0.14);
+    }
+    win.push({x:hx+hw*0.28, y:hy+hh*0.42, w:Math.max(3,hw*0.16), h:Math.max(3,hh*0.16)});
+    win.push({x:hx+hw*0.6, y:hy+hh*0.42, w:Math.max(3,hw*0.16), h:Math.max(3,hh*0.16)});
+  }
+  /* نخل */
+  function palm(px, ph2){
+    g.fillStyle = sil;
+    g.fillRect(px-2, baseY-ph2, 4, ph2);
+    for(var f=0;f<5;f++){
+      var ang=-Math.PI/2 + (f-2)*0.5;
+      g.beginPath();
+      g.moveTo(px, baseY-ph2);
+      g.quadraticCurveTo(px+Math.cos(ang)*16, baseY-ph2+Math.sin(ang)*16-6, px+Math.cos(ang)*26, baseY-ph2+Math.sin(ang)*26+4);
+      g.lineWidth=2.4; g.strokeStyle=sil; g.stroke();
+    }
+  }
+  palm(W*0.19, H*0.22); palm(W*0.57, H*0.26); palm(W*0.78, H*0.19);
+  /* مآذن */
+  function minaret(px, ph3){
+    g.fillStyle=sil;
+    g.fillRect(px-3, baseY-ph3, 6, ph3);
+    g.beginPath(); g.arc(px, baseY-ph3, 6, Math.PI, 0); g.fill();
+    g.beginPath(); g.moveTo(px-1.5, baseY-ph3-6); g.lineTo(px, baseY-ph3-13); g.lineTo(px+1.5, baseY-ph3-6); g.fill();
+  }
+  minaret(W*0.31, H*0.30); minaret(W*0.88, H*0.26);
+
+  /* نور الشبابيك بالليل */
+  if(nf>0.05){
+    for(var w2=0;w2<win.length;w2++){
+      var q=win[w2];
+      g.globalAlpha = nf*0.9;
+      var wg=g.createRadialGradient(q.x,q.y,1,q.x,q.y,12);
+      wg.addColorStop(0,'rgba(255,214,120,0.95)');
+      wg.addColorStop(1,'rgba(255,180,60,0)');
+      g.fillStyle=wg; g.beginPath(); g.arc(q.x,q.y,12,0,6.2832); g.fill();
+      g.fillStyle='rgba(255,226,150,0.95)';
+      g.fillRect(q.x-q.w/2, q.y-q.h/2, q.w, q.h);
+    }
+    g.globalAlpha=1;
+  }
+
+  /* طبقة تعتيم خفيفة تحت النصوص */
+  var ov = g.createLinearGradient(0,0,0,H);
+  ov.addColorStop(0,'rgba(8,8,12,0.10)');
+  ov.addColorStop(1,'rgba(8,8,12,0.62)');
+  g.fillStyle=ov; g.fillRect(0,0,W,H);
+
+  if(document.body){
+    if(nf>0.5){ if(document.body.className.indexOf('is-night')<0) document.body.className='is-night'; }
+    else { if(document.body.className.indexOf('is-day')<0) document.body.className='is-day'; }
+  }
+}
 
 /* ---------- الوقت ---------- */
 var lastPhase=null, lastDay=null;
 function tick(){
-  var d=new Date();
-  var cl=document.getElementById('clock');
-  if(cl) cl.textContent=timeStr(minutesOfDay(d));
-  var cd=document.getElementById('countdown');
-  if(cd){ var ev=nextEventInfo(); cd.textContent=ev.l+' بعد '+hms(ev.d*60); }
-  if(!state) return;
-  var ph=phaseNow();
-  if(lastPhase===null){ lastPhase=ph; lastDay=todayKey(); return; }
-  if(ph!==lastPhase){
-    lastPhase=ph;
-    if(state.current && state.current.phase!==ph) state.current=null;
-    saveState(); render(); return;
+  if(state){
+    var cl=document.getElementById('clock');
+    if(cl) cl.textContent=gclock();
+    var cd=document.getElementById('countdown');
+    if(cd){ var ev=nextEventInfo(); cd.textContent=ev.l+' بعد '+hms(ev.d); }
+    var bar=document.getElementById('daybar');
+    if(bar) bar.style.width=Math.round((state.gmin||0)/1440*1000)/10+'%';
+    var pl=document.getElementById('phaseleft');
+    if(pl) pl.textContent=hms(phaseLeftSec());
+    var paused = !!(state.current || state.result);
+    if(!state.retired && !paused){
+      var adv=GAME_MIN_PER_SEC*(state.speed||1);
+      var guard=0;
+      while(adv>0 && guard<300){
+        var left=1440-(state.gmin||0);
+        if(adv<left){ state.gmin=(state.gmin||0)+adv; adv=0; }
+        else { adv-=left; state.gmin=0; newGameDay(); guard++; if(state.retired) break; }
+      }
+      if(state.retired){ render(); return; }
+      var ph=phaseNow();
+      if(lastPhase===null) lastPhase=ph;
+      if(ph!==lastPhase){
+        lastPhase=ph;
+        if(state.current && state.current.phase!==ph) state.current=null;
+        saveState(); render(); return;
+      }
+      if(guard>0) render();
+    }
   }
-  if(todayKey()!==lastDay){ lastDay=todayKey(); settle(); render(); }
-  else settle();
+  drawSky();
 }
 
 window.__pickAge=pickAge;
@@ -3820,14 +4050,15 @@ window.__help=helpFamily;
 window.__medicine=payMedicine;
 window.__house=buildHouse;
 window.__restart=restart;
+window.__speed=toggleSpeed;
 window.__tab=setTab;
 window.__marry=marry;
 window.__kid=haveKid;
 window.__closeAbsence=closeAbsence;
 
 state = loadState();
-if(state){ settle(); }
-lastPhase = phaseNow(); lastDay = todayKey();
+if(state){ catchUp(); }
+lastPhase = state ? phaseNow() : null;
 render();
 if(document.addEventListener){
   document.addEventListener('click', function once(){
