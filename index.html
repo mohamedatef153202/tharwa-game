@@ -2840,7 +2840,29 @@ function learnLang(k){
   addLog('اتعلمت '+def.name+' (+10).');
   saveState(); render();
 }
+function certExam(){
+  if(state.cert.passed){ toast('انت معاك الشهادة خلاص.'); return; }
+  if(!payAmount(500,'امتحان شهادة')){ toast('محتاج 500 ج.م للامتحان.'); return; }
+  var prep = (state.skills.business||0)+(state.skills.lang||0)+(state.skills.negotiate||0);
+  var score = Math.round(40 + prep*0.3 + Math.random()*30);
+  state.cert.attempts++;
+  if(score > state.cert.score) state.cert.score = score;
+  if(score >= 70){
+    state.cert.passed = true;
+    state.cash += 5000;
+    state.traits.rep = Math.min(100, state.traits.rep + 4);
+    addLog('نجحت في امتحان الشهادة بدرجة '+score+' وخدت 5,000 ج.م.');
+    toast('نجحت! درجة '+score+' — خدت 5,000 ج.م وشهادة.');
+  } else {
+    addLog('امتحان الشهادة: درجة '+score+' (المطلوب 70).');
+    toast('درجتك '+score+' والمطلوب 70. حاول تاني.');
+  }
+  saveState(); render();
+}
 function takeExam(k){
+  if(!k){
+    for(var z=0;z<EXAMS.length;z++){ if(!state.exams[EXAMS[z].k]){ k = EXAMS[z].k; break; } }
+  }
   var def=null;
   for(var i=0;i<EXAMS.length;i++){ if(EXAMS[i].k===k) def=EXAMS[i]; }
   if(!def) return;
@@ -3381,7 +3403,8 @@ function skillsHtml(){
   html += '<div class="kv"><span>أعلى درجة</span><b dir="ltr">'+state.cert.score+'</b></div>';
   html += '<div class="kv"><span>شهادة</span><b>'+(state.cert.passed?'معاك شهادة ✅':'لسه')+'</b></div>';
   html += '<div class="kv"><span>عدد المحاولات</span><b dir="ltr">'+state.cert.attempts+'</b></div>';
-  html += '<button class="btn" style="margin-top:10px" onclick="__exam()">امتحن (500 ج.م)</button>';
+  html += '<button class="btn" style="margin-top:10px" onclick="__exam()">'
+        + (state.cert.passed?'الشهادة معاك ✅':'امتحن (500 ج.م)')+'</button>';
   html += '<div class="small muted" style="margin-top:8px">الامتحان بياخد في اعتباره مهارة اللغات والأعمال. النجاح (70+) بيديك شهادة وجايزة 5,000 ج.م، والشهادة بتفتح مسارات أحسن.</div></div>';
   return html;
 }
@@ -4432,7 +4455,7 @@ window.__stake=buyStake;
 window.__own=buyCompany;
 window.__rename=renameCompany;
 window.__learn=learnSkill;
-window.__exam=takeExam;
+window.__exam=certExam;
 window.__help=helpFamily;
 window.__medicine=payMedicine;
 window.__house=buildHouse;
