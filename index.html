@@ -17,10 +17,10 @@ body:before{
   content:"";position:fixed;top:0;left:0;right:0;height:3px;
   background:linear-gradient(90deg,#8a6d1f,#d4af37,#f5e2a0,#d4af37,#8a6d1f);z-index:50;
 }
-#sky{position:fixed;top:0;left:0;width:100%;height:360px;z-index:0;pointer-events:none;display:block}
+#sky{position:fixed;top:0;left:0;width:100%;height:176px;z-index:0;pointer-events:none;display:block}
 body.is-night{background:#07070b}
 body.is-day{background:#0b0d11}
-.wrap{max-width:760px;margin:0 auto;padding:14px 14px 40px;position:relative;z-index:1}
+.wrap{max-width:760px;margin:0 auto;padding:182px 14px 40px;position:relative;z-index:1}
 h1,h2,h3{margin:0;font-weight:700}
 .gold{color:#d4af37}
 .muted{color:#9b927f}
@@ -3868,12 +3868,12 @@ function drawSky(){
   /* الشمس */
   if(gm < DAY_PHASE_MIN+20){
     var u = Math.max(0, Math.min(1, gm/DAY_PHASE_MIN));
-    var sx = W*(0.06+u*0.88), sy = H*0.86 - Math.sin(Math.PI*u)*H*0.62;
-    var gl = g.createRadialGradient(sx,sy,2,sx,sy,95);
+    var sx = W*(0.06+u*0.88), sy = H*0.80 - Math.sin(Math.PI*u)*H*0.52;
+    var gl = g.createRadialGradient(sx,sy,2,sx,sy,70);
     gl.addColorStop(0,'rgba(255,236,170,0.95)');
     gl.addColorStop(0.35,'rgba(255,196,90,0.45)');
     gl.addColorStop(1,'rgba(255,170,60,0)');
-    g.fillStyle=gl; g.beginPath(); g.arc(sx,sy,95,0,6.2832); g.fill();
+    g.fillStyle=gl; g.beginPath(); g.arc(sx,sy,70,0,6.2832); g.fill();
     g.fillStyle = u<0.12 || u>0.9 ? '#ffcf7a' : '#fff4c9';
     g.beginPath(); g.arc(sx,sy,20,0,6.2832); g.fill();
   }
@@ -3881,12 +3881,12 @@ function drawSky(){
   /* القمر */
   if(gm >= DAY_PHASE_MIN){
     var un = (gm-DAY_PHASE_MIN)/(1440-DAY_PHASE_MIN);
-    var mx = W*(0.1+un*0.8), my = H*0.82 - Math.sin(Math.PI*un)*H*0.55;
-    var mg = g.createRadialGradient(mx,my,2,mx,my,70);
+    var mx = W*(0.1+un*0.8), my = H*0.78 - Math.sin(Math.PI*un)*H*0.46;
+    var mg = g.createRadialGradient(mx,my,2,mx,my,52);
     mg.addColorStop(0,'rgba(240,240,255,0.85)');
     mg.addColorStop(0.4,'rgba(200,210,255,0.25)');
     mg.addColorStop(1,'rgba(180,190,255,0)');
-    g.fillStyle=mg; g.beginPath(); g.arc(mx,my,70,0,6.2832); g.fill();
+    g.fillStyle=mg; g.beginPath(); g.arc(mx,my,52,0,6.2832); g.fill();
     g.fillStyle='#f2f2ff'; g.beginPath(); g.arc(mx,my,13,0,6.2832); g.fill();
     g.fillStyle='rgba(215,215,240,0.55)';
     g.beginPath(); g.arc(mx-4,my-3,3,0,6.2832); g.fill();
