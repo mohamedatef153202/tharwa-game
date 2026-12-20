@@ -1950,7 +1950,7 @@ function phaseLeftSec(){
   var gm = state ? (state.gmin||0) : 0;
   var sp = state ? (state.speed||1) : 1;
   var left = gm < DAY_PHASE_MIN ? (DAY_PHASE_MIN-gm) : (1440-gm);
-  return Math.max(0, Math.round(left/GAME_MIN_PER_SEC/sp));
+  return Math.max(1, Math.round(left/GAME_MIN_PER_SEC/sp));
 }
 
 /* ---------- الحالة ---------- */
@@ -2045,8 +2045,9 @@ function addLog(text){
   state.log.unshift({t:gclock(), text:text});
   if(state.log.length>40) state.log.length=40;
 }
-function makeOrigin(){
+function makeOrigin(avoidName){
   var f = pick(FAMILY_MALE), m = pick(FAMILY_FEMALE), sib = pick(MALE_NAMES);
+  if(avoidName && sib === avoidName) sib = pick(MALE_NAMES);
   return {
     rel: 55, support: 0, need: 600, house: false,
     father: {name:f, age: Math.round(rnd(45,62)), health: Math.round(rnd(50,80)), edu:20, job:'فلاح', level:1},
@@ -2068,7 +2069,7 @@ function fameTier(){
   return idx;
 }
 function fameName(){ return FAME[fameTier()].name; }
-function cityOpen(){ return state.place==='city' || wealth()>=CITY_UNLOCK_WEALTH || fameTier()>=2; }
+function cityOpen(){ return state.place==='city' || wealth()>=CITY_UNLOCK_WEALTH || (fameTier()>=3 && wealth()>=25000); }
 function examBonus(){
   var b=0;
   for(var i=0;i<EXAMS.length;i++){ if(state.exams[EXAMS[i].k]) b+=EXAMS[i].income; }
@@ -2113,7 +2114,7 @@ function newState(ageId, jobObj, name, origin){
     invChatDay: null,
     cert: {score:0, passed:false, attempts:0},
     realty: [], district: {}, smug: {}, fx: {}, funds: {}, certs: [], projects: [],
-    positions: [], connections: [], mega: [],
+    positions: [], connections: [], mega: [], results: [],
     assets:[], family:[], seen:[], debt:0, lastSettle:Date.now(), bankrupt:false, day:todayKey(), lastSeen:Date.now(),
     decisions:{market:DAY_DECISIONS, night:NIGHT_DECISIONS},
     current:null, result:null, log:[]
@@ -2158,8 +2159,10 @@ function advanceCalendarDays(days){
     addLog('عدّت '+years+' سنة: عندك '+state.ageNum+' سنة (السنة '+state.yearNo+'). التضخم '+Math.round(rate*100)+'% والأسعار والأجور اتحركوا.');
     if(state.ageNum >= RETIRE_AGE) state.retired = true;
   }
-  state.decisions = {market:decisionsCap('market'), night:decisionsCap('night')};
-  state.current = null;
+  if(whole > 0 || years > 0){
+    state.decisions = {market:decisionsCap('market'), night:decisionsCap('night')};
+    state.current = null;
+  }
   return years;
 }
 function newGameDay(){
@@ -2480,6 +2483,28 @@ function buildCard(sit, r){
   var opts = base.slice();
   if(swap) opts.push(swap);
   while(opts.length<4) opts.push(sit.opts[opts.length] || sit.opts[3]);
+  /* نسبة نجاح مستقلة لكل خيار + مكسب أكبر للمخاطرة الأعلى */
+  var evMod = (r ? (r()-0.5) : (Math.random()-0.5))*0.10;
+  for(var oi=0; oi<opts.length; oi++){
+    var op = opts[oi];
+    var w0 = (op.w && op.w.c) ? op.w.c : 0;
+    var f0 = (op.f && op.f.c) ? op.f.c : 0;
+    if(Math.abs(w0) < 0.004 && Math.abs(f0) < 0.004 && !op.rel){
+      var m0 = op.r==='high' ? 0.06 : (op.r==='med' ? 0.035 : 0.018);
+      if(/امشي|ارفض|تجاهل|اسكت|استنى|مش هدخل|مش هشترك|مش هتكلم/.test(op.l)) m0 = -m0*0.6;
+      op.w = op.w || {}; op.f = op.f || {};
+      op.w.c = m0; op.f.c = -m0*0.45;
+      if(!op.w.t) op.w.t = 'القرار جاب مكسب بسيط.';
+      if(!op.f.t) op.f.t = 'القرار كلفك شوية.';
+    }
+    op.p = calcChance(op, sit.type, evMod);
+    if(op.w && op.w.c < 0){ op.w.c = Math.abs(op.w.c)*0.25; }
+    if(op.p < 0.55 && op.w && op.w.c > 0){
+      var boost = Math.pow(0.55/Math.max(op.p,0.1), 0.35);
+      if(boost > 2) boost = 2;
+      op.w.c = op.w.c * boost;
+    }
+  }
   /* ترتيب عشوائي */
   for(var i=opts.length-1;i>0;i--){ var j=Math.floor((r?r():Math.random())*(i+1)); var t=opts[i]; opts[i]=opts[j]; opts[j]=t; }
   return {
@@ -2511,6 +2536,38 @@ function ensureCard(){
   saveState();
 }
 
+/* ---------- 3.4: سبب النتيجة ---------- */
+function skillNameFor(type){
+  for(var i=0;i<SKILLS.length;i++){ if(SKILLS[i].types.indexOf(type)>=0) return SKILLS[i].name; }
+  return 'الأعمال';
+}
+function resultReason(card, opt, win, chance){
+  var bits=[], t=card.type;
+  if(opt.r==='none'){
+    return 'خيار بدون مخاطرة (نجاح مضمون) — '+(win?'اتنفذ زي ما هو':'ما اتنفذش')+'، والمكسب/الخسارة جاية من رد فعل الطرف التاني والسوق.';
+  }
+  var sk = skillBonus(t), rep = state.traits.rep||50, inf = influence();
+  var rn = opt.r==='low' ? 'مخاطرة قليلة' : (opt.r==='med' ? 'مخاطرة متوسطة' : (opt.r==='high' ? 'مخاطرة عالية' : 'بدون مخاطرة'));
+  bits.push(rn+' — فرصة النجاح كانت '+Math.round(chance*100)+'%');
+  if(sk > 0.015) bits.push('مهارتك في '+skillNameFor(t)+' زوّدت فرصك +'+Math.round(sk*100)+'%');
+  if(rep >= 60) bits.push('سمعتك ('+Math.round(rep)+') خلت الطرف التاني يوافق أسهل');
+  else if(rep <= 40) bits.push('سمعتك الضعيفة ('+Math.round(rep)+') خلت الطرف التاني يتردد');
+  if(inf >= 20) bits.push('نفوذك ('+inf+') فتح أبواب وقلل المخاطرة');
+  if(t==='سوق' || t==='تجارة') bits.push(win ? 'السوق اتحرك في صالحك' : 'السوق اتحرك ضدك');
+  else if(t==='مخاطرة') bits.push(win ? 'الطرف التاني ما غدرش' : 'الطرف التاني لعبها صح والرقابة دخلت');
+  else if(t==='مستثمر') bits.push(win ? 'المستثمر شاف أرقامك واقتنع' : 'المستثمر شاف إن الأرقام لسه مش جاهزة');
+  else if(t==='عيلة' || t==='أهل') bits.push(win ? 'العيلة وقفت معاك' : 'الضغط العائلي كان أكبر من طاقتك');
+  else if(t==='صحة') bits.push(win ? 'جسمك استحمل' : 'جسمك تعب والوقت كان ضيق');
+  else if(t==='تعليم') bits.push(win ? 'مذاكرتك جابت نتيجة' : 'المذاكرة مكنتش كفاية');
+  else bits.push(win ? 'الحظ كان في صفك' : 'الحظ ما كانش معاك');
+  return bits.join(' · ');
+}
+function lossHint(opt){
+  if(opt.r==='high') return 'لو دخلت بمبلغ أصغر أو فاوضت الأول، كنت قللت الخسارة.';
+  if(opt.r==='med') return 'لو استنيت أو فاوضت على شروط أحسن، كنت ممكن تقلل الخسارة.';
+  return 'الخيار ده مخاطرته قليلة؛ الخسارة كانت بسيطة.';
+}
+
 /* ---------- تنفيذ القرار ---------- */
 function applyTraits(opt, win){
   var tr = state.traits;
@@ -2529,10 +2586,20 @@ function skillBonus(type){
   }
   return Math.min(0.15, best/100*0.15);
 }
+/* نسبة نجاح لكل خيار على حدة: مخاطرة + مهارة + سمعة + نفوذ + تعديل الحدث */
+function calcChance(opt, type, evMod){
+  if(!opt || opt.r==='none') return 1;
+  var base = opt.r==='low' ? 0.78 : (opt.r==='med' ? 0.58 : (opt.r==='high' ? 0.33 : 0.15));
+  var sk = skillBonus(type);
+  var rep = ((state.traits.rep||50)-50)*0.001;
+  var inf = influence()*0.001;
+  var p = base + sk + rep + inf + (evMod||0);
+  if(p>0.95) p=0.95;
+  if(p<0.08) p=0.08;
+  return p;
+}
 function successChance(type){
-  var base=0.5;
-  if(state.cert && state.cert.passed) base += 0.03;
-  return Math.min(0.68, base + skillBonus(type));
+  return calcChance({r:'med'}, type, 0);
 }
 function bankTx(label, amt){
   if(!state.bank) state.bank={balance:0,tx:[]};
@@ -2626,7 +2693,7 @@ function chooseOption(idx){
   var opt = cur.card.opts[idx];
   if(!opt) return;
   var ph = cur.phase;
-  var chance = successChance(cur.card.type);
+  var chance = (opt.p!==undefined) ? opt.p : calcChance(opt, cur.card.type, 0);
   var win = Math.random() < chance;
   var res = win ? opt.w : opt.f;
   var beforeCash = state.cash, base = state.cash;
@@ -2637,7 +2704,11 @@ function chooseOption(idx){
   state.traits.rep = Math.max(0, Math.min(100, state.traits.rep + repDelta));
   if(win && res.a){
     var val = Math.max(1, Math.round(base*res.a));
-    state.assets.push({name:'أصل من: '+cur.card.title.slice(0,24), value:val, vol:.08});
+    var aname = String(cur.card.title).replace(/…$/,'');
+    if(aname.length > 22){ aname = aname.slice(0,22); var sp = aname.lastIndexOf(' '); if(sp > 10) aname = aname.slice(0,sp); }
+    state.assets.push({key:'gen', name:aname, level:1, value:val, vol:0.08,
+      inc: Math.max(1, Math.round(val*0.02)), cost: Math.max(0, Math.round(val*0.004)),
+      broken:false, employees:0});
     addLog('بقى عندك أصل جديد بقيمة '+fmt(val)+' ج.م.');
   }
   var realDelta = state.cash - beforeCash;
@@ -2646,10 +2717,16 @@ function chooseOption(idx){
     state.origin.rel = Math.max(0, Math.min(100, state.origin.rel + opt.rel));
     if(opt.rel>0){ state.origin.support += Math.max(0, Math.round(Math.abs(realDelta)*0.5)); }
   }
+  var reason = resultReason(cur.card, opt, win, chance);
   state.result = {
     type: cur.card.type, title: cur.card.title, label: opt.l,
-    text: fill(res.t), delta: realDelta, win: win, rep: repDelta, chance: chance
+    text: fill(res.t), delta: realDelta, win: win, rep: repDelta, chance: chance,
+    reason: reason, hint: win ? '' : lossHint(opt)
   };
+  if(!state.results) state.results=[];
+  state.results.unshift({t:gclock(), title:cur.card.title.slice(0,42), label:opt.l,
+    win:win, delta:realDelta, reason:reason});
+  if(state.results.length>10) state.results.length=10;
   state.decisions[ph] = Math.max(0, state.decisions[ph]-1);
   state.current = null;
   addLog(cur.card.type+' — '+opt.l+': '+(win?'نجح':'فشل')+' ('+(realDelta>=0?'+':'')+fmt(realDelta)+' ج.م)');
@@ -2674,7 +2751,7 @@ function upgradeAsset(i){
   var a=state.assets[i]; if(!a) return;
   if(a.level>=MAX_LEVEL){ toast('الأصل ده وصل لأقصى مستوى.'); return; }
   var cost=Math.round(a.value*0.6);
-  if(state.cash<cost){ toast('محتاج '+fmt(cost)+' ج.م للتطوير.'); return; }
+  if(balance()<cost){ payAmount(cost,'تطوير'); return; }
   if(!confirm('تطوير '+a.name+' هيكلف '+fmt(cost)+' ج.م ويرفع دخله 50%. تمام؟')) return;
   state.cash -= cost; a.level++; a.value = Math.round(a.value + cost*0.8);
   addLog('طوّرت '+a.name+' للمستوى '+a.level+'.');
@@ -2683,7 +2760,7 @@ function upgradeAsset(i){
 function repairAsset(i){
   var a=state.assets[i]; if(!a) return;
   var cost=Math.round(a.value*0.15);
-  if(state.cash<cost){ toast('محتاج '+fmt(cost)+' ج.م للتصليح.'); return; }
+  if(balance()<cost){ payAmount(cost,'تصليح'); return; }
   state.cash -= cost; a.broken=false;
   addLog('صلّحت '+a.name+' بـ '+fmt(cost)+' ج.م.');
   saveState(); render();
@@ -2699,6 +2776,9 @@ function sellAsset(i){
 function hireEmp(i){
   var a=state.assets[i]; if(!a) return;
   if((a.employees||0)>=MAX_EMP){ toast('أقصى عدد موظفين للأصل ده '+MAX_EMP+'.'); return; }
+  var hireCost = EMP_SALARY*3;
+  if(balance() < hireCost){ toast('توظيف موظف محتاج '+fmt(hireCost)+' ج.م (3 أيام راتب) — معاك '+fmt(balance())+' ج.م والناقص '+fmt(hireCost-balance())+' ج.م'); return; }
+  payAmount(hireCost,'توظيف');
   a.employees=(a.employees||0)+1;
   addLog('وظّفت موظف على '+a.name+' براتب '+fmt(EMP_SALARY)+' ج.م/يوم.');
   saveState(); render();
@@ -2710,7 +2790,7 @@ function fireEmp(i){
 }
 function helpFamily(amount){
   var o=state.origin; if(!o) return;
-  if(state.cash < amount){ toast('الكاش مش كفاية.'); return; }
+  if(balance() < amount){ payAmount(amount,'x'); return; }
   if(!confirm('هتساعد أهلك بـ '+fmt(amount)+' ج.م؟')) return;
   state.cash -= amount; o.support += amount;
   o.rel = Math.min(100, o.rel + Math.min(12, amount/800));
@@ -2933,7 +3013,7 @@ function marry(){
   if(state.age==='child'){ toast('لسه صغير. كمّل تعليمك الأول.'); return; }
   if(wealth()<MARRIAGE_MIN_WEALTH){ toast('محتاج ثروة '+fmt(MARRIAGE_MIN_WEALTH)+' ج.م الأول.'); return; }
   var cost = Math.max(2000, Math.round(state.cash*0.12));
-  if(state.cash < cost){ toast('الكاش مش كفاية للجواز ('+fmt(cost)+' ج.م).'); return; }
+  if(balance() < cost){ payAmount(cost,'جواز'); return; }
   if(!confirm('الجواز هيكلفك '+fmt(cost)+' ج.م. تمام؟')) return;
   state.cash -= cost;
   var nm = pick(FEMALE_NAMES);
@@ -2957,10 +3037,21 @@ function haveKid(){
   saveState(); render();
 }
 function restart(){
-  if(!confirm('متأكد إنك عايز تمسح تقدمك؟')) return;
-  try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
-  state=null; absenceLines=[]; ui.tab='game';
-  render();
+  var w=document.createElement('div');
+  w.className='overlay'; w.id='askbox';
+  w.innerHTML='<div class="sheet"><h2>متأكد؟</h2>'
+    + '<div class="small muted">ده هيمسح كل تقدمك في اللعبة نهائي.</div>'
+    + '<div style="display:flex;gap:8px;margin-top:14px">'
+    + '<button class="btn" id="askok">امسح وابدأ من الأول</button>'
+    + '<button class="btn ghost" id="askno">إلغاء</button></div></div>';
+  document.body.appendChild(w);
+  document.getElementById('askok').onclick=function(){
+    if(w.parentNode) w.parentNode.removeChild(w);
+    try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+    state=null; absenceLines=[]; ui.tab='game';
+    render();
+  };
+  document.getElementById('askno').onclick=function(){ if(w.parentNode) w.parentNode.removeChild(w); };
 }
 
 function render(){
@@ -3074,7 +3165,7 @@ function toggleMusic(){
 function generateCharacter(gender){
   var name = gender==='girl' ? pick(FEMALE_NAMES) : pick(MALE_NAMES);
   var ageId = Math.random()<0.2 ? 'child' : 'young';
-  var origin = makeOrigin();
+  var origin = makeOrigin(name);
   origin.rel = Math.round(rnd(45,65));
   var pool = JOBS.slice();
   var jobs = [];
@@ -3086,7 +3177,7 @@ function renderStart(){
   var html = '<div class="hero"><div class="logo">ثراء</div>';
   html += '<div class="tagline">من تاجر صغير… لأغنى رجل في العالم</div>';
   html += '<div class="hint">بتبدأ من عيلة فقيرة في مصر، وأهلك شخصيات في اللعبة. '
-        + 'السوق بيفتح 10:00 ويقفل 14:30، وقرارات الليل 20:00–02:00 حسب ساعة جهازك. '
+        + 'اليوم في اللعبة 4 دقايق حقيقية: نهار 06:00–22:00 (2:40) وبعده ليل 22:00–06:00 (1:20)، وساعة اللعبة ماشية لوحدها مش ساعة جهازك. '
         + 'كل موقف 4 اختيارات، وكل اختيار نسبة نجاحه حوالي 50%. تقدمك محفوظ على جهازك.</div></div>';
   if(saved){
     var w = saved.cash;
@@ -3217,7 +3308,7 @@ function traitsHtml(){
     + '<div class="small muted" style="margin-top:6px">المواقف اللي بتجيلك بتتغير حسب الصفات دي.</div></div>';
 }
 function cardHtml(card){
-  var html = '<div class="card"><div class="card-kicker">موقف '+esc(card.type)+' · كل اختيار 50% نجاح</div>';
+  var html = '<div class="card"><div class="card-kicker">موقف '+esc(card.type)+' · نسبة كل خيار حسب المخاطرة ومهارتك وسمعتك ونفوذك</div>';
   html += '<div class="card-text" style="font-size:16px">'+esc(card.body)+'</div>';
   for(var i=0;i<card.opts.length;i++){
     var o = card.opts[i];
@@ -3226,8 +3317,10 @@ function cardHtml(card){
     html += '<button class="opt" onclick="__choose('+i+')">';
     html += '<span class="opt-label"><span>'+(i+1)+') '+esc(o.l)+'</span><span class="risk '+o.r+'">'
           + riskName(o.r)+'</span></span>';
-    html += '<span class="opt-note small muted">نسبة النجاح '+Math.round(successChance(card.type)*100)
-          + '% · لو نجح: '+(up>0?'+'+fmt(up)+' ج.م':'مفيش مكسب')+' · لو فشل: '
+    var pc = (o.p!==undefined) ? o.p : calcChance(o, card.type, 0);
+    html += '<span class="opt-note small muted">'
+          + (o.r==='none' ? 'نجاح مضمون 100%' : 'نسبة النجاح '+Math.round(pc*100)+'%')
+          + ' · لو نجح: '+(up>0?'+'+fmt(up)+' ج.م':'مفيش مكسب')+' · لو فشل: '
           + (dn<0? fmt(dn)+' ج.م':'مفيش خسارة')+'</span>';
     html += '</button>';
   }
@@ -3246,10 +3339,12 @@ function resultHtml(){
   var dcls = r.delta>0?'up':(r.delta===0?'flat':'down');
   var html = '<div class="card '+cls+'"><div class="card-kicker">نتيجة القرار</div>';
   html += '<div class="card-title">'+esc(r.title)+'</div>';
-  html += r.win ? '<div class="verdict win">نجح ✅</div>' : '<div class="verdict lose">فشل ❌</div>';
+  html += r.win ? '<div class="verdict win">'+(r.delta===0?'اتعدّت من غير مكسب ✅':'نجح ✅')+'</div>' : '<div class="verdict lose">فشل ❌</div>';
   html += '<div class="small muted">اختيارك: '+esc(r.label)+'</div>';
   html += '<div class="delta '+dcls+'">'+(r.delta>0?'+':'')+fmt(r.delta)+' ج.م</div>';
   html += '<div class="card-text">'+esc(r.text)+'</div>';
+  if(r.reason) html += '<div class="why"><b>ليه؟</b> '+esc(r.reason)+'</div>';
+  if(r.hint) html += '<div class="why hint2">إيه اللي كان ممكن يفرق؟ '+esc(r.hint)+'</div>';
   html += '<div class="kv" style="margin-top:10px"><span>الرصيد</span><b dir="ltr">'+fmt(state.cash)+' ج.م</b></div>';
   html += '<div class="kv"><span>الثروة</span><b dir="ltr">'+fmt(wealth())+' ج.م</b></div>';
   html += '<button class="btn" style="margin-top:14px" onclick="__dismiss()">كمّل</button></div>';
@@ -3310,6 +3405,50 @@ function portfolioHtml(){
     }
   } else {
     html += '<div class="small muted" style="margin-top:8px">لسه مفيش أصول. ابدأ من تاب "أصولي".</div>';
+  }
+  html += '</div>';
+  return html;
+}
+function goalHtml(){
+  var top = TIERS[TIERS.length-1];
+  var w = wealth(), left = Math.max(0, top.min - w);
+  var pct = Math.max(0, Math.min(100, Math.round(w/top.min*100)));
+  var html = '<div class="panel"><h3>هدفك</h3>';
+  html += '<div class="kv"><span>الهدف</span><b>'+esc(top.name)+'</b></div>';
+  html += '<div class="kv"><span>بعيد عنه</span><b dir="ltr">'+fmt(left)+' ج.م</b></div>';
+  html += '<div class="bar"><div class="bar-fill" style="width:'+pct+'%"></div></div>';
+  html += '<div class="small muted" style="margin-top:6px">وصلت '+pct+'% من الطريق. المستوى اللي بعده: '
+        + esc((TIERS[tierIndex()+1]||top).name)+'</div></div>';
+  return html;
+}
+function glossaryHtml(){
+  var rows = [
+    ['الشهرة','مستوى الناس اللي تعرفك: من مجهول لحد اسم كبير. بتزيد من السمعة والأصول والإعلام.'],
+    ['السمعة','رقم من 0 لـ 100 بيعكس ثقة الناس فيك؛ بيأثر على نسبة نجاح قراراتك.'],
+    ['النفوذ','رقم من 0 لـ 100 من المناصب والمعارف والأصول الضخمة؛ بيقلل مخاطرة السوق السوداء.'],
+    ['مستوى الأصل','كل أصل بيبدأ مستوى 1، وكل مستوى +50% دخل.'],
+    ['فرص اليوم','عدد القرارات المتاحة في اليوم (14 نهار + 6 ليل)؛ بتتعبأ من جديد كل يوم لعبة.'],
+    ['المؤشر','سعر المنطقة العقارية مقارنة ببداية اللعبة (100 = البداية).'],
+    ['الشهادة','فلوس بتحبسها مدة مقابل عائد يومي ثابت، والكسر بدري عليه خسارة.'],
+    ['الصندوق','محفظة استثمار بيديرها غيرك، عائد متغير حسب السوق.'],
+    ['الرصيد','الكاش + البنك. الثروة (أصول وعقارات) مش بتتحسب كرصيد للشراء.']
+  ];
+  var html='<div class="panel"><h3>شرح المصطلحات</h3>';
+  for(var i=0;i<rows.length;i++){
+    html += '<div class="kv"><span>'+esc(rows[i][0])+'</span><span class="small muted" style="text-align:left;max-width:62%">'+esc(rows[i][1])+'</span></div>';
+  }
+  html += '</div>';
+  return html;
+}
+function resultsHtml(){
+  if(!state.results || !state.results.length) return '';
+  var html='<div class="panel"><h3>آخر 10 نتائج</h3>';
+  for(var i=0;i<state.results.length;i++){
+    var r=state.results[i];
+    html += '<div class="res-row"><div class="res-top"><span class="res-title">'+esc(r.title)+'</span>'
+          + '<span class="'+(r.win?'res-win':'res-lose')+'">'+(r.win?'نجح':'فشل')+'</span></div>'
+          + '<div class="small muted">'+esc(r.label)+' · '+(r.delta>=0?'+':'')+fmt(r.delta)+' ج.م · '+esc(r.t||'')+'</div>'
+          + '<div class="small muted">السبب: '+esc(r.reason)+'</div></div>';
   }
   html += '</div>';
   return html;
@@ -3419,7 +3558,7 @@ function skillsHtml(){
     html += '<div class="trait"><span>'+esc(sk.name)+'</span><div class="tbar"><div class="tfill r2" style="width:'+lv+'%"></div></div><b>'+lv+'</b></div>';
     html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
           + '<span class="small muted">بتقلل الفشل في: '+esc(sk.types.join('، '))+'</span>'
-          + (lv<100? '<button class="btn ghost small-btn" onclick="__learn(\''+sk.k+'\')">اتعلم ('+fmt(cost)+')</button>' : '')
+          + (lv<100? '<button class="btn ghost small-btn" onclick="__learn(\''+sk.k+'\')">اتعلم '+esc(sk.name)+' ('+fmt(cost)+')</button>' : '')
           + '</div>';
   }
   html += '<div class="small muted">كل مستوى بيرفع نسبة نجاحك في المواقف المرتبطة لحد +15%.</div></div>';
@@ -3546,6 +3685,7 @@ function mkInit(s){
   if(!s.positions) s.positions=[];
   if(!s.connections) s.connections=[];
   if(!s.mega) s.mega=[];
+  if(!s.results) s.results=[];
   return s;
 }
 
@@ -4149,6 +4289,9 @@ function renderGame(){
     else html += waitPanelHtml();
     html += portfolioHtml();
     html += traitsHtml();
+    html += goalHtml();
+    html += glossaryHtml();
+    html += resultsHtml();
     html += logHtml();
   }
   html += '<button class="btn ghost" onclick="__restart()">ابدأ من الأول (يمسح التقدم)</button>';
