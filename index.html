@@ -2761,7 +2761,7 @@ function buyAsset(key){
   var def=null;
   for(var i=0;i<ASSETS.length;i++){ if(ASSETS[i].k===key) def=ASSETS[i]; }
   if(!def) return;
-  if(state.cash + (state.bank?state.bank.balance:0) < def.price){ toast('الكاش والحساب مش كفاية. محتاج '+fmt(def.price)+' ج.م.'); return; }
+  if(balance() < def.price){ payAmount(def.price,'شراء '+def.name); return; }
   if(!confirm('هتشتري '+def.name+' بـ '+fmt(def.price)+' ج.م؟')) return;
   payAmount(def.price, 'شراء '+def.name);
   state.assets.push({key:def.k, name:def.name, level:1, value:def.price,
@@ -2844,14 +2844,14 @@ function learnSkill(k){
   var lvl = state.skills[k]||0;
   if(lvl>=100){ toast('المهارة دي وصلت لأعلى مستوى.'); return; }
   var cost = 1200*(Math.floor(lvl/10)+1);
-  if(state.cash<cost){ toast('محتاج '+fmt(cost)+' ج.م للتعلم.'); return; }
+  if(balance()<cost){ payAmount(cost,'تعلم'); return; }
   if(!confirm('هتدفع '+fmt(cost)+' ج.م وتاخد +10 في المهارة؟')) return;
   state.cash -= cost; state.skills[k]=Math.min(100, lvl+10);
   addLog('اتعلمت مهارة جديدة (+10).');
   saveState(); render();
 }
 function takeExam(){
-  if(state.cash<500){ toast('الامتحان بـ 500 ج.م.'); return; }
+  if(balance()<500){ payAmount(500,'x'); return; }
   state.cash -= 500; state.cert.attempts++;
   var score = Math.round(30 + (state.skills.lang||0)*0.3 + (state.skills.business||0)*0.2 + Math.random()*35);
   state.cert.score = Math.max(state.cert.score, score);
@@ -2921,7 +2921,7 @@ function invBuy(k, pct){
   if(wealth()<def.min){ toast(def.name+' يفتح عند ثروة '+fmt(def.min)+' ج.م.'); return; }
   var amount=Math.round(state.cash*pct);
   if(amount<100){ toast('المبلغ صغير جدًا.'); return; }
-  if(!payAmount(amount, 'استثمار '+def.name)){ toast('الكاش والحساب مش كفاية.'); return; }
+  if(!payAmount(amount, 'استثمار '+def.name)) return;
   state.inv[k]=(state.inv[k]||0)+amount;
   addLog('استثمرت '+fmt(amount)+' ج.م في '+def.name+'.');
   saveState(); render();
@@ -2975,7 +2975,7 @@ function learnLang(k){
 }
 function certExam(){
   if(state.cert.passed){ toast('انت معاك الشهادة خلاص.'); return; }
-  if(!payAmount(500,'امتحان شهادة')){ toast('محتاج 500 ج.م للامتحان.'); return; }
+  if(!payAmount(500,'امتحان شهادة')) return;
   var prep = (state.skills.business||0)+(state.skills.lang||0)+(state.skills.negotiate||0);
   var score = Math.round(40 + prep*0.3 + Math.random()*30);
   state.cert.attempts++;
@@ -3890,7 +3890,7 @@ function rtyBuy(dk, tk){
   if(!ty||!ds) return;
   var price=Math.round(ty.base*ds.mult*districtIdx(dk)/100);
   if(!payAmount(price,'شراء '+ty.name+' في '+ds.name)){
-    toast('الكاش والحساب مش كفاية. السعر '+fmt(price)+' ج.م.'); return;
+    payAmount(price,'شراء عقار'); return;
   }
   state.realty.push({k:tk, d:dk, paid:price, rented:true});
   addLog('اشتريت '+ty.name+' في '+ds.name+' بـ '+fmt(price)+' ج.م.');
@@ -3962,7 +3962,7 @@ function fxBuy(k, pct){
   var d=mkDef(FX_DEFS,k); if(!d) return;
   var amount=Math.round(state.cash*pct);
   if(amount<200){ toast('المبلغ صغير جدًا (أقل من 200 ج.م).'); return; }
-  if(!payAmount(amount,'شراء '+d.name)){ toast('الكاش والحساب مش كفاية.'); return; }
+  if(!payAmount(amount,'شراء '+d.name)) return;
   var unitPrice=state.fx.price[k]*(1+d.spread);
   state.fx.qty[k]=(state.fx.qty[k]||0)+amount/unitPrice;
   addLog('اشتريت '+d.name+' بـ '+fmt(amount)+' ج.م.');
@@ -3986,7 +3986,7 @@ function fundBuy(k, pct){
   if(wealth()<f.min){ toast(f.name+' يفتح عند ثروة '+fmt(f.min)+' ج.م.'); return; }
   var amount=Math.round(state.cash*pct);
   if(amount<500){ toast('المبلغ صغير جدًا.'); return; }
-  if(!payAmount(amount,'استثمار في '+f.name)){ toast('الكاش والحساب مش كفاية.'); return; }
+  if(!payAmount(amount,'استثمار في '+f.name)) return;
   state.funds[k]=(state.funds[k]||0)+amount;
   addLog('حطيت '+fmt(amount)+' ج.م في '+f.name+'.');
   saveState(); render();
@@ -4004,7 +4004,7 @@ function certBuy(k, pct){
   var c=mkDef(CERT_TYPES,k); if(!c) return;
   var amount=Math.round(state.cash*pct);
   if(amount<1000){ toast('أقل مبلغ للشهادة 1,000 ج.م.'); return; }
-  if(!payAmount(amount,'شهادة')){ toast('الكاش والحساب مش كفاية.'); return; }
+  if(!payAmount(amount,'شهادة')) return;
   state.certs.push({k:k, principal:amount, rate:c.rate, term:c.term, elapsed:0});
   addLog('اشتريت '+c.name+' بـ '+fmt(amount)+' ج.م (عائد '+Math.round(c.rate*1000)/10+'% يومي).');
   saveState(); render();
@@ -4326,13 +4326,16 @@ function teamHtml(){
   html += '</div></div>';
 
   html += '<div class="panel"><h3>مدير تشغيل</h3>';
-  html += '<div class="small muted">المدير بينفّذ قرارات الشركة اليومية لوحده (شراء/صيانة/توظيف/تسعير). كل ما درجته أعلى، الكفاءة والأرباح أعلى.</div>';
+  html += '<div class="small muted">المدير بينفّذ قرارات الشركة اليومية لوحده (شراء/صيانة/توظيف/تسعير). كل ما درجته أعلى، الكفاءة والأرباح أعلى.'
+        + (state.team.length? '' : ' <b style="color:#f5e2a0">لازم يكون عندك موظف واحد على الأقل الأول.</b>')+'</div>';
   for(var gi=0;gi<GRADES.length;gi++){
     var g=GRADES[gi];
-    html += '<div class="asset"><div><div class="asset-name">مدير درجة '+g.k+'</div>'
-          + '<div class="small muted">كفاءة '+Math.round((0.75+gi*0.12)*100)+'% · راتب '+fmt(g.salary)+'/يوم · محتاج سمعة '+g.needRep+'</div></div>'
-          + '<div style="text-align:left"><div class="asset-val" dir="ltr">'+fmt(Math.round(g.fee*0.8))+'</div>'
-          + '<button class="btn small-btn" onclick="__mgr(\''+g.k+'\')">عيّن</button></div></div>';
+    html += '<div class="mgr-card">'
+          + '<div class="mgr-top"><span class="asset-name">مدير درجة '+g.k+'</span>'
+          + '<span class="mgr-price" dir="ltr">'+fmt(Math.round(g.fee*0.8))+' ج.م</span></div>'
+          + '<div class="small muted">كفاءة '+Math.round((0.75+gi*0.12)*100)+'% · راتب '+fmt(g.salary)+' ج.م/يوم · محتاج سمعة '+g.needRep+'</div>'
+          + '<div class="mgr-actions"><button class="btn small-btn" onclick="__mgr(\''+g.k+'\')">وظّف المدير</button></div>'
+          + '</div>';
   }
   html += '</div>';
 
