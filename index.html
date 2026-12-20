@@ -2925,8 +2925,8 @@ function invBuy(k, pct){
   for(var i=0;i<INVEST.length;i++){ if(INVEST[i].k===k) def=INVEST[i]; }
   if(!def) return;
   if(wealth()<def.min){ toast(def.name+' يفتح عند ثروة '+fmt(def.min)+' ج.م.'); return; }
-  var amount=Math.round(state.cash*pct);
-  if(amount<100){ toast('المبلغ صغير جدًا.'); return; }
+  var amount=Math.round(balance()*pct);
+  if(amount<100){ if(balance()<100){ payAmount(100,'استثمار '+def.name); return; } amount=100; }
   if(!payAmount(amount, 'استثمار '+def.name)) return;
   state.inv[k]=(state.inv[k]||0)+amount;
   addLog('استثمرت '+fmt(amount)+' ج.م في '+def.name+'.');
@@ -3966,8 +3966,8 @@ function smugSell(k){
 /* ---------- أفعال العملات ---------- */
 function fxBuy(k, pct){
   var d=mkDef(FX_DEFS,k); if(!d) return;
-  var amount=Math.round(state.cash*pct);
-  if(amount<200){ toast('المبلغ صغير جدًا (أقل من 200 ج.م).'); return; }
+  var amount=Math.round(balance()*pct);
+  if(amount<200){ if(balance()<200){ payAmount(200,'شراء '+d.name); return; } amount=200; }
   if(!payAmount(amount,'شراء '+d.name)) return;
   var unitPrice=state.fx.price[k]*(1+d.spread);
   state.fx.qty[k]=(state.fx.qty[k]||0)+amount/unitPrice;
@@ -3990,8 +3990,8 @@ function fxSell(k){
 function fundBuy(k, pct){
   var f=mkDef(FUNDS,k); if(!f) return;
   if(wealth()<f.min){ toast(f.name+' يفتح عند ثروة '+fmt(f.min)+' ج.م.'); return; }
-  var amount=Math.round(state.cash*pct);
-  if(amount<500){ toast('المبلغ صغير جدًا.'); return; }
+  var amount=Math.round(balance()*pct);
+  if(amount<500){ if(balance()<500){ payAmount(500,'استثمار في '+f.name); return; } amount=500; }
   if(!payAmount(amount,'استثمار في '+f.name)) return;
   state.funds[k]=(state.funds[k]||0)+amount;
   addLog('حطيت '+fmt(amount)+' ج.م في '+f.name+'.');
@@ -4008,8 +4008,8 @@ function fundSell(k){
 }
 function certBuy(k, pct){
   var c=mkDef(CERT_TYPES,k); if(!c) return;
-  var amount=Math.round(state.cash*pct);
-  if(amount<1000){ toast('أقل مبلغ للشهادة 1,000 ج.م.'); return; }
+  var amount=Math.round(balance()*pct);
+  if(amount<1000){ if(balance()<1000){ payAmount(1000,'شهادة'); return; } amount=1000; }
   if(!payAmount(amount,'شهادة')) return;
   state.certs.push({k:k, principal:amount, rate:c.rate, term:c.term, elapsed:0});
   addLog('اشتريت '+c.name+' بـ '+fmt(amount)+' ج.م (عائد '+Math.round(c.rate*1000)/10+'% يومي).');
