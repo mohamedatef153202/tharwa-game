@@ -160,6 +160,22 @@ h1,h2,h3{margin:0;font-weight:700}
 .sheet h2{font-size:20px;color:#f5e2a0;margin-bottom:8px}
 .abs-line{font-size:14px;color:#d7cdb9;padding:6px 0;border-bottom:1px dashed rgba(255,255,255,.07)}
 .foot{margin-top:18px;text-align:center;font-size:12px;color:#6f675a}
+
+.music-btn{font-size:12px;padding:6px 10px;border-radius:20px;cursor:pointer;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);
+  color:#b9b0a0;font-family:inherit}
+.music-btn.on{background:rgba(212,175,55,.14);border-color:rgba(212,175,55,.45);color:#f5e2a0}
+.card,.panel,.job{transition:box-shadow .25s ease,border-color .25s ease,transform .2s ease}
+.card{animation:fadeUp .35s ease both}
+.panel{animation:fadeUp .3s ease both}
+@keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.opt{transition:background .18s ease,border-color .18s ease,transform .12s ease}
+.opt:hover{border-color:rgba(212,175,55,.5)}
+.btn{transition:transform .12s ease,box-shadow .2s ease}
+.card-text{line-height:1.8}
+.card-title{line-height:1.5}
+.panel h3{margin-bottom:10px}
+.kv{padding:8px 0}
 </style>
 </head>
 <body>
@@ -168,11 +184,11 @@ h1,h2,h3{margin:0;font-weight:700}
 /* بيانات اللعبة: أعمار، فئات وظائف، وظائف، قوالب بطاقات، بطاقات عامة */
 
 var AGES = {
-  child: {id:'child', name:'طفل', emoji:'🧒', mulCap:.35, mulInc:.4, market:3, night:2,
+  child: {id:'child', name:'طفل', emoji:'🧒', mulCap:.35, mulInc:.4, market:20, night:3,
     desc:'بتدأ بفلوس قليلة، بس عندك وقت وأفكار. قراراتك عن التعليم وأول مشروع صغير.'},
-  young: {id:'young', name:'شاب', emoji:'🧑', mulCap:1, mulInc:1, market:3, night:2,
+  young: {id:'young', name:'شاب', emoji:'🧑', mulCap:1, mulInc:1, market:20, night:3,
     desc:'التوازن: رأس مال معقول، وقت كافي، وقدرة على المخاطرة.'},
-  old: {id:'old', name:'كبير', emoji:'🧓', mulCap:2.2, mulInc:1.3, market:2, night:1,
+  old: {id:'old', name:'كبير', emoji:'🧓', mulCap:2.2, mulInc:1.3, market:15, night:2,
     desc:'معاك رأس مال أكبر وخبرة، بس وقتك أقل: قرارين سوق وقرار ليل واحد في اليوم.'}
 };
 
@@ -565,6 +581,107 @@ var COMPANIES = [
  {name:'نورث ستار تكنولوجيز', val:2600000, inc:8800, cost:3600}
 ];
 
+/* ====================== مولّد المواقف ====================== */
+var COM = ['أسمنت','حديد','قطن','أرز','موبايلات','دهب','دواجن','أدوية','أقمشة','سكر',
+           'شاي','أخشاب','بلاستيك','أسماك','خضروات','سيارات','أجهزة كهربائية','ورق',
+           'زيوت','ألبان','مكسرات','جلود','كيماويات','مستلزمات طبية'];
+var PARTIES = ['تاجر','مصنع','مستثمر','منافس','وكيل','شركة شحن','مزرعة','مورد','تاجر جملة','مستورد'];
+var CITIES = ['الإسكندرية','طنطا','أسيوط','بورسعيد','دمياط','المنصورة','أسوان','العاشر من رمضان',
+              'الفيوم','سوهاج','بنها','الإسماعيلية'];
+var SIZES = [0.6, 0.85, 1.0, 1.2, 1.45];
+var SIZE_NAMES = ['صفقة صغيرة','صفقة متوسطة','صفقة كبيرة','صفقة ضخمة','صفقة عالمية'];
+var PCTS = [5,10,15,20,25,30];
+
+var GEN_TPL = [
+ {type:'تجارة', t:'فيه شحنة {com} في {place} بخصم {pct}% عن السوق، والبائع {party}، بس لازم تدفع كاش النهاردة.',
+  o:[['اشتري الشحنة كلها','high',.45,-.30,'السعر طلع وبعت {com} بمكسب كبير.','السعر نزل وعلقت بـ {com}.'],
+     ['اشتري نص الشحنة','med',.22,-.12,'النص جاب مكسب محترم.','خسارة بسيطة وعدّت.'],
+     ['اشتري ربع الشحنة','low',.10,-.05,'مكسب صغير بس حقيقي.','خسارة صغيرة.'],
+     ['استنى ومتشتريش','none',0,0,'السعر نزل فعلًا وانت كسبت.','واحد تاني خد الشحنة.']]},
+ {type:'سوق', t:'السوق بيتكلم إن سعر {com} هيتحرك الأسبوع الجاي، و{party} بيقول عنده معلومة.',
+  o:[['دخل بكل الكاش','high',.50,-.45,'{com} طلع والسوق دفعلك كويس.','{com} نزل وخسرت كتير.'],
+     ['دخل بنص الكاش','med',.28,-.20,'مكسب كبير على النص.','خسرت النص.'],
+     ['دخل بعشر الكاش','low',.09,-.05,'مكسب بسيط.','خسارة بسيطة.'],
+     ['اقعد بره','none',0,0,'المعلومة كانت غلط وانت نجيت.','كانت فرصة حقيقية.']]},
+ {type:'تجارة', t:'فيه عرض شراكة في صفقة {com} من {party}، بيحط كاش وعايز نص الأرباح.',
+  o:[['وافق على الشراكة','med',.55,0,'الصفقة نجحت وقسمتوا المكسب.','الشريك بقى بيتدخل في كل حاجة.'],
+     ['فاوض على نسبة أقل','med',.30,0,'وافق على نسبة أقل.','رفض ومشي.'],
+     ['ارفض وكمّل لوحدك','low',0,0,'كمّلت لوحدك وكل حاجة في إيدك.','الفرصة راحت لحد تاني.'],
+     ['خد قرض بدل الشراكة','high',.35,-.20,'القرض ساعدك وسددته.','القرض تقل عليك.']]},
+ {type:'فرصة', t:'فيه عرض عقد توريد {com} لمدة سنة من {party}، بس محتاج ضمانات.',
+  o:[['وقّع العقد كامل','med',.45,-.20,'العقد جاب دخل ثابت سنة.','الشروط كلفتك أكتر من المكسب.'],
+     ['خد نص الكمية','low',.18,0,'النص مضمون وسهل.','العقد كان كبير وفاتك.'],
+     ['اطلب دفعة مقدمة','low',.12,0,'العميل دفع المقدمة.','العميل رفض ومشي.'],
+     ['ارفض','none',0,0,'الشروط كانت مجحفة.','كان عقد كبير.']]},
+ {type:'أزمة', t:'نقص في {com} و{party} رفع سعره فجأة، والسوق متوتر في {place}.',
+  o:[['اشتري بكل قوتك','high',.50,-.45,'السوق رجع و{com} طلع.','نزلت أكتر وخسرت.'],
+     ['اشتري شوية','med',.30,-.20,'اشتريت في القاع بمكسب.','نزلت أكتر.'],
+     ['اقعد على الكاش','low',0,0,'نجيت من نزلة.','السوق طار وانت قاعد.'],
+     ['بيع اللي عندك بسرعة','low',.08,-.10,'بعت قبل النزلة.','بعت على الفاضي.']]},
+ {type:'فرصة', t:'طلب تصدير {com} من الخارج عن طريق {party}، والسعر ضعف المحلي.',
+  o:[['صدّر كمية كبيرة','high',.45,-.35,'التصدير نجح والسعر كان ضعف.','الشحنة رجعت بخسارة.'],
+     ['صدّر كمية صغيرة','med',.25,-.12,'تجربة تصدير ناجحة.','خسارة بسيطة.'],
+     ['دوّر على وكيل هناك','low',.15,-.05,'الوكيل فتحلك سوق.','الوكيل مش جدع.'],
+     ['متجربش','none',0,0,'السوق كان صعب.','فاتتك سوق كبير.']]},
+ {type:'تجارة', t:'فيه منافسة جديدة في {place} على {com}، والمنافس {party} نزل السعر.',
+  o:[['نافسه بالسعر','high',.35,-.20,'خدت زباينه.','حرب أسعار خسرت فيها.'],
+     ['ميّز الجودة','med',.30,-.10,'الزباين فضلوك.','محدش لاحظ الفرق.'],
+     ['اتفق معاه على تقسيم السوق','low',.20,-.05,'اتفقتوا وكل واحد في حاله.','رفض الاتفاق.'],
+     ['انقل مكانك','none',0,-.10,'المكان الجديد أحسن.','خسرت زباين.']]},
+ {type:'سوق', t:'فيه عرض تمويل لمشروع {com} من {party} مقابل حصة من الأرباح.',
+  o:[['خد التمويل كامل','med',.50,-.20,'التمويل كبر المشروع.','الحصة كلفتك أكتر.'],
+     ['خد نص التمويل','low',.20,-.08,'مكسب بسيط بأمان.','مكفيش.'],
+     ['فاوض على شروط أحسن','med',.30,-.05,'فاوضت وخدت أحسن.','الطرف التاني مشي.'],
+     ['ارفض','none',0,0,'حافظت على ملكك.','الفرصة راحت.']]},
+ {type:'تجارة', t:'فيه مخزن {com} في {place} معروض للبيع بسعر قليل لأن صاحبه بيسيب السوق.',
+  o:[['خد المخزن كله','high',.45,-.30,'المخزن اتباع بمكسب.','المخزن قعد والفلوس اتحبست.'],
+     ['خد نص المخزن','med',.22,-.12,'النص جاب مكسب.','خسارة بسيطة.'],
+     ['استأجره شهر وشوف','low',.10,-.04,'الإيجار كفى الغرض.','الإيجار كلفك.'],
+     ['سيبها','none',0,0,'السعر كان عالي وانت كسبت.','كانت صفقة كويسة.']]},
+ {type:'تعليم', t:'فيه ورشة تدريب على تجارة {com} في {place}، والدخول بفلوس.',
+  o:[['سجّل وادفع كامل','low',.20,-.06,'اتعلمت حاجة غيرت شغلك.','الورشة كانت ضعيفة.'],
+     ['سجّل في الجزء الأساسي','low',.10,-.03,'اتعلمت الأساسيات.','مكملتش.'],
+     ['ابعت حد من فريقك','low',.12,-.05,'الفريق استفاد.','مفيش فايدة.'],
+     ['مش وقته','none',0,0,'شغلك كان أهم.','اللي اتعلموه سبقوك.']]},
+ {type:'سمعة', t:'فيه كلام وحش عن بضاعتك ({com}) في {place} من ناس منافسين.',
+  o:[['رد بالأدلة','med',.45,-.05,'الناس صدقتك.','الموضوع كبر.'],
+     ['اسكت ومتعلقش','low',0,-.15,'الموضوع مات لوحده.','الناس صدقت الكلام.'],
+     ['اتفق معاه بعيد عن الناس','low',.20,-.08,'اتفقتوا وهديتوا.','طلب مبلغ كبير.'],
+     ['ارفع قضية','low',.15,-.20,'كسبت القضية.','القضية طولت.']]},
+ {type:'مخاطرة', t:'فيه عرض مخاطرة من {party} في صفقة {com} بمبلغ كبير ووقت قصير.',
+  o:[['ادخل بكل حاجة','high',.50,-.50,'الصفقة نجحت وربحت مضاعف.','الصفقة فشلت وخسرت.'],
+     ['ادخل بنص','med',.30,-.25,'نص الصفقة جاب مكسب.','خسرت النص.'],
+     ['ادخل بمبلغ صغير','low',.10,-.06,'مكسب بسيط.','خسارة صغيرة.'],
+     ['اسأل عن مصدر المعلومة','low',.05,0,'المعلومة طلعت كدبة ونجيت.','المعلومة كانت صح وفاتتك.']]},
+ {type:'تجارة', t:'فيه مزاد في {place} على كمية {com}، والكلام إن السعر هيطلع.',
+  o:[['زايد بقوة','high',.50,-.35,'كسبت المزاد وبعتها بمكسب.','دفعت أكتر من قيمتها.'],
+     ['زايد بسعر أقل','med',.25,-.10,'خدتها بسعر حلو.','حد زايد عليك.'],
+     ['حط سعر مبدئي وامشي','low',.10,0,'المزاد اتأجل وخدت خيار تاني.','خدت مقلب في السعر.'],
+     ['سيب المزاد','none',0,0,'السعر كان عالي.','كانت صفقة رخيصة.']]},
+ {type:'تجارة', t:'فيه عرض تصنيع {com} من {party}، بيقسم التكلفة والأرباح.',
+  o:[['ادخل بنص التكلفة','med',.45,-.20,'التصنيع نجح وقسمتوا المكسب.','التكلفة طلعت أكتر.'],
+     ['ادخل بحصة صغيرة','low',.15,-.08,'مكسب بسيط.','مفيش مكسب.'],
+     ['خد التصنيع كله لنفسك','high',.45,-.30,'خدت المشروع كله وكسبت أكتر.','خسرت التكلفة.'],
+     ['ارفض','none',0,0,'وفّرت فلوسك.','فاتتك فرصة تصنيع.']]},
+ {type:'أزمة', t:'أزمة شحن أوقفت وصول {com} لـ {place}، والأسعار بتتغير كل ساعة.',
+  o:[['اشتري المخزون المتاح','high',.50,-.40,'السعر طار وبعت بمكسب.','المخزون وصل والأسعار نزلت.'],
+     ['اشتري نص الكمية','med',.25,-.15,'مكسب كويس.','خسارة بسيطة.'],
+     ['استنى لما الأزمة تعدي','low',0,0,'الأسعار نزلت ونجيت.','فاتتك فرصة.'],
+     ['بيع اللي عندك بسرعة','low',.10,-.10,'بعت بسعر حلو.','بعت قبل ما الأسعار تطير.']]},
+ {type:'سوق', t:'خبر إن ضريبة {com} هتتغير الشهر الجاي، و{party} بدأ يلم بضاعة.',
+  o:[['خزّن كمية كبيرة','high',.45,-.30,'الضريبة زادت والبضاعة غلت.','الخبر كان إشاعة.'],
+     ['خزّن كمية صغيرة','med',.20,-.10,'استفدت شوية.','خسارة بسيطة.'],
+     ['بيع المخزون دلوقتي','low',.10,-.08,'بعت قبل التغيير.','بعت على الفاضي.'],
+     ['استنى الخبر الرسمي','none',0,0,'الخبر كان مبالغ فيه.','السوق سبقك.']]}
+];
+
+/* ====================== استثمارات متدرجة ====================== */
+var INVEST = [
+ {k:'metals', name:'معادن (دهب/فضة)', min:10000, vol:0.02, yield:0, note:'سيولة عالية ومخاطرة منخفضة، بتتأثر بالدولار والتضخم'},
+ {k:'certs', name:'بنوك وشهادات', min:50000, vol:0, yield:0.0004, note:'عائد ثابت يومي منخفض المخاطرة'},
+ {k:'stocks', name:'أسهم', min:200000, vol:0.06, yield:0.0002, note:'أعلى مخاطرة وأعلى عائد، بتتحرك صعود وهبوط'}
+];
+
 /* ====================== بنك المواقف ======================
    sit(type, minTier, rare, text, [4 خيارات])
    o(عنوان, مخاطرة, مكسب%, خسارة%, نص نجاح, نص فشل, أصل%)
@@ -645,7 +762,7 @@ sit('تجارة',2,0,
     'الكونتينر كان مشكلة وسيبته.','واحد تاني خده وربح.')]);
 
 sit('تجارة',0,0,
- 'سوق {place} بقى فيه منافسة جديدة، وأسعارك مش قادرة تنافس.',
+ '{place} بقى فيه منافسة جديدة، وأسعارك مش قادرة تنافس.',
  [o('نزّل السعر وخد السوق','high',.35,-.20,
     'خدت السوق بسعر أقل وربحت كمية.','المنافسين نزلوا أكتر وخسرت.'),
   o('حسّن الجودة وخلّي السعر','med',.30,-.10,
@@ -1461,6 +1578,63 @@ sit('أهل',2,0,
   o('كمل ومتقولش لحد','high',.25,-.45,
     'محدش عرف.','أهلك عرفوا وزعلوا.',0,-8)]);
 
+/* ---------- إضافات محتوى ---------- */
+sit('عيلة',0,0,
+ 'بيت العيلة محتاج تصليح السقف قبل الشتا، وأبوك كبير ومش قادر يطلع بنفسه.',
+ [o('صلّح السقف كامل','low',.10,-.10,'البيت بقى أمان والشتا عدّى.','التكلفة كانت كبيرة.',0,5),
+  o('صلّح الحاجة الضرورية بس','low',.05,-.05,'الأساسيات اتغطت.','لسه فيه تسريب.',0,3),
+  o('ابعت فلوس ومتسألش','none',0,0,'دبّروا نفسهم.','السقف وقع والشتا كان صعب.',0,-3),
+  o('روح ساعد بنفسك','low',.08,-.02,'ساعدت بإيدك والبيت اتصلح.','ضيعت وقت من شغلك.',0,6)]);
+
+sit('صحة',0,0,
+ 'السهر والقهوة كتير بقوا يأثروا على نومك، وبقيت بتصحى تعبان.',
+ [o('نظّم نومك أسبوع','low',.12,0,'رجعت تنام كويس وطاقتك رجعت.','مقدرتش تكمل.',0,0),
+  o('قلل القهوة تدريجيًا','low',.08,0,'اتعودت تقلل من غير تعب.','رجعت لزيادة القهوة.',0,0),
+  o('كمّل بالمنبهات','high',0,-.12,'عدّت الأسبوع.','جسمك اتعبه أكتر.',0,0),
+  o('روح لدكتور نوم','low',.10,-.05,'الدكتور ساعدك تنظم نومك.','المصاريف كانت كبيرة.',0,0)]);
+
+sit('تعليم',0,0,
+ 'ابنك/بنتك بيرجع من المدرسة بدرجات ضعيفة، والمدرس بيقول محتاج متابعة.',
+ [o('ادفع لدروس خصوصية','low',.15,-.08,'الدرجات اتحسنت.','المصاريف كبرت والنتيجة بطيئة.',0,4),
+  o('اتابع معاه بنفسك كل يوم','low',.10,-.02,'اتحسن وبقى قريب منك.','وقتك ضاع على حساب الشغل.',0,5),
+  o('خليه يعتمد على نفسه','none',0,0,'اتعلم يعتمد على نفسه.','الدرجات نزلت أكتر.',0,-2),
+  o('غيّر المدرسة','med',.15,-.12,'المدرسة الجديدة أحسن.','التغيير كلف وتعبه.',0,3)]);
+
+sit('سمعة',0,0,
+ 'فيه واحد من الناس بيقول إنك واخد حق حد في السوق.',
+ [o('اتكلم معاه وتفاهموا','low',.15,-.05,'اتفهموا وسكت.','الموضوع كبر.',0,3),
+  o('ورّي الناس الحقيقة','med',.30,-.10,'الناس صدقتك.','دخلت في خناقة كلام.',0,2),
+  o('اسكت ومتعلقش','low',0,-.12,'الموضوع مات.','الناس صدقت الكلام.',0,-3),
+  o('اتنازل ودفع تعويض','none',0,-.10,'الموضوع خلص بسرعة.','دفعت على الفاضي.',0,-1)]);
+
+sit('أهل',0,0,
+ 'أخوك الكبير عايز ياخد شقة ويتجوز، وأبوك بيسألك تساعد.',
+ [o('ساعد في مقدم الشقة','med',.10,-.12,'اتجوز واستقر ودعي لك.','المبلغ كان كبير.',0,8),
+  o('ساعد في جزء','low',.05,-.06,'ساعدت في اللي تقدر عليه.','لسه محتاجين.',0,4),
+  o('خليه يبدأ بنفسه','none',0,0,'اتعلم يعتمد على نفسه.','زعلوا منك.',0,-4),
+  o('ساعده بقرض منك','med',.08,-.10,'اتجوز وبدأ يسدد.','لسه بيسدد.',0,5)]);
+
+sit('صحة',0,0,
+ 'فيه حملة تبرع بالدم قريبة من البيت، وفيه فحص مجاني بعدها.',
+ [o('اتبرع واتفحص','low',.05,0,'اتفحصت وعرفت حالتك.','اتعبت شوية بعد التبرع.',0,0),
+  o('اتفحص بس','low',.05,0,'عرفت نتيجتك.','مفيش حاجة جديدة.',0,0),
+  o('مش فاضي','none',0,0,'وفّرت وقتك.','فاتك فحص مجاني.',0,0),
+  o('شجّع الناس على التبرع','low',.05,0,'سمعتك طلعت.','مفيش فايدة ملموسة.',0,0)]);
+
+sit('تعليم',0,0,
+ 'مدرسة قريبة منك بتدور على حد يعلّم حاجة للطلبة، والدخل بسيط بس مفيد.',
+ [o('خد الشغل','low',.12,0,'دخل صغير وسمعة كويسة.','وقتك اتقسم.',0,0),
+  o('اعمل ورشة مجانية','low',.05,0,'سمعتك طلعت في الحي.','ضيعت وقت.',0,0),
+  o('ابعت حد من فريقك','low',.08,0,'الفريق استفاد.','مفيش فايدة.',0,0),
+  o('ارفض','none',0,0,'وفّرت وقتك.','فاتتك سمعة كويسة.',0,0)]);
+
+sit('عيلة',0,0,
+ 'العيلة كلها بتجتمع كل جمعة، وانت مش بتروح بسبب الشغل.',
+ [o('روح كل جمعة','low',.05,0,'العلاقات بقت أحسن.','الشغل اتأخر شوية.',0,6),
+  o('روح مرة في الشهر','low',.03,0,'حافظت على الصلة.','لسه بعيد.',0,3),
+  o('ابعت حاجة معاهم','none',0,0,'فرحوا بالحاجة.','افتقدوك.',0,-2),
+  o('مش فاضي','none',0,0,'شغلك كمل.','العلاقة بقت أبرد.',0,-4)]);
+
 (function(){
 'use strict';
 
@@ -1485,6 +1659,7 @@ var app = document.getElementById('app');
 var state = null;
 var absenceLines = [];
 var ui = {age:'young', tab:'game', gender:null, pending:null};
+var music = {ctx:null, master:null, timer:null, on:false, step:0};
 var DEV = {phase:null};
 
 (function parseDev(){
@@ -1514,7 +1689,7 @@ function phaseNow(){
 
 /* ---------- الحالة ---------- */
 function assetsValue(){ var t=0; for(var i=0;i<state.assets.length;i++) t+=state.assets[i].value; return t; }
-function wealth(){ return state.cash + assetsValue(); }
+function wealth(){ var inv=0; if(state && state.inv){ for(var k in state.inv){ if(state.inv.hasOwnProperty(k)) inv += state.inv[k]; } } return state.cash + assetsValue() + inv; }
 function tierIndex(){
   var w = wealth(), idx=0;
   for(var i=0;i<TIERS.length;i++){ if(w>=TIERS[i].min) idx=i; }
@@ -1560,7 +1735,14 @@ function loadState(){
     if(!s.family) s.family=[];
     if(!s.origin) s.origin=makeOrigin();
     if(!s.skills) s.skills={lang:0,business:0,negotiate:0,marketing:0,craft:0};
+    if(!s.inv) s.inv={metals:0,certs:0,stocks:0};
     if(!s.cert) s.cert={score:0,passed:false,attempts:0};
+    if(!s.seed) s.seed = Math.floor(Math.random()*2000000000);
+    if(!s.genN) s.genN = 0;
+    if(!s.v || s.v<4){
+      s.decisions = {market: (AGES[s.age]||AGES.young).market, night: (AGES[s.age]||AGES.young).night};
+      s.v = 5;
+    }
     if(!s.log) s.log=[];
     if(!s.seen) s.seen=[];
     if(s.debt===undefined) s.debt=0;
@@ -1602,10 +1784,13 @@ function newState(ageId, jobObj, name, origin){
   var a = AGES[ageId] || AGES.young;
   var cap = Math.max(100, Math.round(jobObj.capital * a.mulCap));
   return {
-    v:3, age:ageId, job:jobObj, name:(name||'محمد'), cash:cap, daysPlayed:0,
+    v:5, age:ageId, job:jobObj,
+    seed: (function(){ var m=/[?&]seed=(\d+)/.exec(location.search); return m?parseInt(m[1],10):Math.floor(Math.random()*2000000000); })(),
+    genN:0, name:(name||'محمد'), cash:cap, daysPlayed:0,
     traits:{risk:50, wisdom:50, rep:50, family:50, greed:50},
     origin: origin || makeOrigin(),
     skills: {lang:0, business:0, negotiate:0, marketing:0, craft:0},
+    inv: {metals:0, certs:0, stocks:0},
     cert: {score:0, passed:false, attempts:0},
     assets:[], family:[], seen:[], debt:0, lastSettle:Date.now(), bankrupt:false, day:todayKey(), lastSeen:Date.now(),
     decisions:{market:a.market, night:a.night},
@@ -1662,6 +1847,16 @@ function settle(){
   if(cost){ state.cash -= cost; lines.push('مصاريف تشغيل الأصول: -'+fmt(cost)+' ج.م'); }
   if(brokenNow.length) lines.push('أصول باظت ومحتاجة تصليح: '+brokenNow.join('، '));
 
+  if(state.inv){
+    for(var ii=0;ii<INVEST.length;ii++){
+      var def=INVEST[ii], v=state.inv[def.k]||0;
+      if(v<=0) continue;
+      var factor = 1 + (def.yield||0)*days + (def.vol ? (Math.random()*2-1)*def.vol*Math.sqrt(days) : 0);
+      var nv = Math.max(0, Math.round(v*factor));
+      state.inv[def.k]=nv;
+      if(nv!==v) lines.push(def.name+': '+(nv>v?'+':'')+fmt(nv-v)+' ج.م');
+    }
+  }
   var emp = totalEmployees();
   var salaries = Math.round(emp*EMP_SALARY*days);
   if(salaries){ state.cash -= salaries; lines.push('رواتب الموظفين ('+emp+'): -'+fmt(salaries)+' ج.م'); }
@@ -1759,7 +1954,44 @@ function availableFor(phase){
   }
   return out;
 }
-function pickSituation(phase){
+function mulberry32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    var t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function genSituation(phase, r){
+  if(!state.seed) state.seed = Math.floor(Math.random()*2000000000);
+  if(!r) r = mulberry32(((state.seed ^ ((state.genN||0)*2654435761)) >>> 0));
+  var pool=[];
+  for(var i=0;i<GEN_TPL.length;i++){
+    var tp=typePhase(GEN_TPL[i].type);
+    if(tp==='both' || tp===phase) pool.push(GEN_TPL[i]);
+  }
+  if(!pool.length) return null;
+  var tpl = pool[Math.floor(r()*pool.length)];
+  var com = COM[Math.floor(r()*COM.length)];
+  var party = PARTIES[Math.floor(r()*PARTIES.length)];
+  var place = CITIES[Math.floor(r()*CITIES.length)];
+  var pct = PCTS[Math.floor(r()*PCTS.length)];
+  var sizeIdx = Math.floor(r()*SIZES.length);
+  var mult = SIZES[sizeIdx] * (0.9 + r()*0.25);
+  function fillT(x){
+    return String(x).replace(/\{com\}/g,com).replace(/\{party\}/g,party)
+      .replace(/\{place\}/g,place).replace(/\{pct\}/g,String(pct));
+  }
+  var opts=[];
+  for(var k=0;k<tpl.o.length;k++){
+    var d=tpl.o[k];
+    opts.push({l:fillT(d[0]), r:d[1], rel:0,
+      w:{c:d[2]*mult, t:fillT(d[4]), a:0}, f:{c:d[3]*mult, t:fillT(d[5])}});
+  }
+  var head = fillT(tpl.t) + ' (' + SIZE_NAMES[sizeIdx] + ')';
+  return {id:'g'+state.seed+'_'+state.genN, type:tpl.type, text:head, opts:opts, gen:true};
+}
+function pickSituation(phase, rnd2){
   var pool = availableFor(phase);
   if(!pool.length){
     state.seen = [];
@@ -1771,7 +2003,7 @@ function pickSituation(phase){
     var w = typeWeight(pool[i].type) * (pool[i].rare?0.35:1);
     weights.push(w); total += w;
   }
-  var r = Math.random()*total, acc=0;
+  var r = (rnd2 ? rnd2() : Math.random())*total, acc=0;
   for(var k=0;k<pool.length;k++){
     acc += weights[k];
     if(r<=acc) return pool[k];
@@ -1787,10 +2019,15 @@ function fill(text){
   out = out.replace(/\{name\}/g, pick(PEOPLE));
   out = out.replace(/\{spouse\}/g, sp ? sp.name : 'مراتك');
   out = out.replace(/\{kid\}/g, kd.length ? kd[0].name : 'ولادك');
+  if(state.origin){
+    out = out.replace(/\{mother\}/g, state.origin.mother.name);
+    out = out.replace(/\{father\}/g, state.origin.father.name);
+    out = out.replace(/\{sibling\}/g, (state.origin.siblings[0]||{name:'أخوك'}).name);
+  }
   return out;
 }
-function buildCard(sit){
-  var scale = rnd(0.85, 1.2);
+function buildCard(sit, r){
+  var scale = r ? (0.85 + r()*0.35) : rnd(0.85, 1.2);
   var bold = state.traits.risk >= 55;
   var base = [sit.opts[0], sit.opts[1], sit.opts[2]];
   var swap = (SWAP[sit.type] && SWAP[sit.type][bold?'bold':'calm']) || null;
@@ -1798,7 +2035,7 @@ function buildCard(sit){
   if(swap) opts.push(swap);
   while(opts.length<4) opts.push(sit.opts[opts.length] || sit.opts[3]);
   /* ترتيب عشوائي */
-  for(var i=opts.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=opts[i]; opts[i]=opts[j]; opts[j]=t; }
+  for(var i=opts.length-1;i>0;i--){ var j=Math.floor((r?r():Math.random())*(i+1)); var t=opts[i]; opts[i]=opts[j]; opts[j]=t; }
   return {
     id: sit.id, type: sit.type, scale: scale,
     title: fill(sit.text).slice(0,48) + '…',
@@ -1811,7 +2048,12 @@ function ensureCard(){
   if(ph!=='market' && ph!=='night'){ state.current=null; return; }
   if(state.decisions[ph]<=0){ state.current=null; return; }
   if(state.current && state.current.phase===ph && state.current.card) return;
-  var sit = pickSituation(ph);
+  if(!state.seed) state.seed = Math.floor(Math.random()*2000000000);
+  var rr = mulberry32(((state.seed ^ ((state.genN||0)*2654435761)) >>> 0));
+  state.genN = (state.genN||0)+1;
+  var sit = null;
+  if(GEN_TPL && Math.random() < 0.65) sit = genSituation(ph, rr);
+  if(!sit) sit = pickSituation(ph);
   if(!sit){ state.current=null; return; }
   state.seen.push(sit.id);
   state.current = {phase:ph, card:buildCard(sit)};
@@ -2017,6 +2259,30 @@ function renameCompany(i){
   a.name=nn;
   saveState(); render();
 }
+function invBuy(k, pct){
+  var def=null;
+  for(var i=0;i<INVEST.length;i++){ if(INVEST[i].k===k) def=INVEST[i]; }
+  if(!def) return;
+  if(wealth()<def.min){ alert(def.name+' يفتح عند ثروة '+fmt(def.min)+' ج.م.'); return; }
+  var amount=Math.round(state.cash*pct);
+  if(amount<100){ alert('المبلغ صغير جدًا.'); return; }
+  if(state.cash<amount){ alert('الكاش مش كفاية.'); return; }
+  state.cash -= amount;
+  state.inv[k]=(state.inv[k]||0)+amount;
+  addLog('استثمرت '+fmt(amount)+' ج.م في '+def.name+'.');
+  saveState(); render();
+}
+function invSell(k){
+  var def=null;
+  for(var i=0;i<INVEST.length;i++){ if(INVEST[i].k===k) def=INVEST[i]; }
+  if(!def) return;
+  var v=state.inv[k]||0;
+  if(v<=0){ alert('مفيش استثمار في الفئة دي.'); return; }
+  if(!confirm('هتبيع كل '+def.name+' ('+fmt(v)+' ج.م)؟')) return;
+  state.cash += v; state.inv[k]=0;
+  addLog('بعت استثمار '+def.name+' بـ '+fmt(v)+' ج.م.');
+  saveState(); render();
+}
 function takeLoan(){
   var amount=Math.max(2000, Math.round(wealth()*0.3));
   if(!confirm('قرض '+fmt(amount)+' ج.م بفايدة 1.2% يومي. تمام؟')) return;
@@ -2060,6 +2326,70 @@ function restart(){
 }
 
 function render(){ if(!state){ renderStart(); return; } renderGame(); }
+
+
+/* ---------- موسيقى بيانو مولّدة (Web Audio) ---------- */
+var CHORDS = [
+  [220.00, 261.63, 329.63],
+  [174.61, 220.00, 261.63],
+  [130.81, 164.81, 196.00],
+  [196.00, 246.94, 293.66]
+];
+function musicLoad(){
+  try{ return localStorage.getItem('tharwa_music')==='1'; }catch(e){ return false; }
+}
+function musicSave(v){
+  try{ localStorage.setItem('tharwa_music', v?'1':'0'); }catch(e){}
+}
+function musicEnsure(){
+  if(music.ctx) return true;
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if(!AC) return false;
+  try{
+    music.ctx = new AC();
+    music.master = music.ctx.createGain();
+    music.master.gain.value = 0.05;
+    music.master.connect(music.ctx.destination);
+    return true;
+  }catch(e){ return false; }
+}
+function noteAt(freq, t, dur, vel){
+  var ctx=music.ctx;
+  var o=ctx.createOscillator(), g=ctx.createGain();
+  o.type='triangle'; o.frequency.value=freq;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vel, t+0.03);
+  g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+  o.connect(g); g.connect(music.master);
+  o.start(t); o.stop(t+dur+0.05);
+}
+function musicBar(){
+  if(!music.on || !music.ctx) return;
+  var t0 = music.ctx.currentTime + 0.05;
+  var ch = CHORDS[music.step % CHORDS.length];
+  music.step++;
+  noteAt(ch[0]/2, t0, 3.2, 0.05);
+  for(var i=0;i<3;i++) noteAt(ch[i], t0 + 0.4 + i*0.75, 1.6, 0.035);
+  noteAt(ch[1]*2, t0 + 2.9, 1.2, 0.022);
+}
+function musicStart(){
+  if(!musicEnsure()) return false;
+  music.on = true; musicSave(true);
+  if(music.ctx.state==='suspended') music.ctx.resume();
+  musicBar();
+  if(music.timer) clearInterval(music.timer);
+  music.timer = setInterval(musicBar, 3600);
+  return true;
+}
+function musicStop(){
+  music.on=false; musicSave(false);
+  if(music.timer){ clearInterval(music.timer); music.timer=null; }
+  if(music.ctx && music.ctx.state==='running') music.ctx.suspend();
+}
+function toggleMusic(){
+  if(music.on) musicStop(); else musicStart();
+  render();
+}
 
 /* ---------- واجهة البداية ---------- */
 function generateCharacter(gender){
@@ -2161,8 +2491,13 @@ function headerHtml(){
     html += '<div class="small" style="margin-top:8px;color:#ff9b9b">عليك دين: <b dir="ltr">'
           + fmt(state.debt)+' ج.م</b> — الفايدة 1.2% يومي</div>';
   }
-  html += '<div class="clockline">'+phaseBadge()+'<span class="small muted">قرارات النهاردة: سوق '
+  html += '<div class="clockline">'+phaseBadge()
+        + '<button class="music-btn'+(music.on?' on':'')+'" onclick="__music()">'
+        + (music.on?'🎵 الموسيقى شغالة':'🔇 الموسيقى مقفولة')+'</button>'
+        + '<span class="small muted">قرارات النهاردة: سوق '
         + state.decisions.market+' · ليل '+state.decisions.night+'</span></div>';
+  html += '<div class="small muted" style="margin-top:6px">مفيش سقف للمكسب: كل صفقة بتتحسب على رصيدك، '
+        + 'فكل ما تكبر المكاسب بتكبر معاك — وممكن تخسر كل حاجة برضه.</div>';
   html += '<div class="bar"><div class="bar-fill" style="width:'+pct+'%"></div></div>';
   html += '<div class="bar-labels"><span>'+esc(cur.name)+'</span><span>'
         + (nxt? esc(nxt.name)+' — فاضل '+fmt(toNext)+' ج.م' : 'وصلت للقمة')+'</span></div></div>';
@@ -2325,6 +2660,23 @@ function assetsTabHtml(){
           + '<button class="btn small-btn" onclick="__buy(\''+d.k+'\')">اشتري</button></div></div>';
   }
   html += '<div class="small muted" style="margin-top:8px">الأصول الغالية زي الشقة والورشة دخلها أعلى بس محتاجة رأس مال أكبر.</div></div>';
+  html += '<div class="panel"><h3>استثمارات</h3>';
+  for(var vi=0;vi<INVEST.length;vi++){
+    var d2=INVEST[vi], val=state.inv[d2.k]||0, locked=wealth()<d2.min;
+    html += '<div class="asset"><div><div class="asset-name">'+esc(d2.name)+'</div>'
+          + '<div class="small muted">'+esc(d2.note)+'</div></div><div style="text-align:left">'
+          + '<div class="asset-val" dir="ltr">'+(locked?'—':fmt(val)+' ج.م')+'</div>'
+          + (locked ? '<span class="badge dark">يفتح عند '+fmt(d2.min)+'</span>' : '')
+          + '</div></div>';
+    if(!locked){
+      html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px">'
+            + '<button class="btn ghost small-btn" onclick="__invbuy(\''+d2.k+'\',0.1)">استثمر 10%</button>'
+            + '<button class="btn ghost small-btn" onclick="__invbuy(\''+d2.k+'\',0.25)">استثمر 25%</button>'
+            + (val>0? '<button class="btn small-btn" onclick="__invsell(\''+d2.k+'\')">بيع الكل</button>' : '')
+            + '</div>';
+    }
+  }
+  html += '<div class="small muted">الاستثمارات بتتحرك لوحدها مع الوقت، وبتتسوّى لما ترجع للعبة.</div></div>';
   html += '<div class="panel"><h3>سوق الشركات</h3>';
   for(var ci=0;ci<COMPANIES.length;ci++){
     var c=COMPANIES[ci];
@@ -2538,6 +2890,7 @@ function tick(){
 }
 
 window.__pickAge=pickAge;
+window.__music=toggleMusic;
 window.__gender=chooseGender;
 window.__startJob=startJob;
 window.__customJob=customJob;
@@ -2552,6 +2905,8 @@ window.__repair=repairAsset;
 window.__hire=hireEmp;
 window.__fire=fireEmp;
 window.__loan=takeLoan;
+window.__invbuy=invBuy;
+window.__invsell=invSell;
 window.__stake=buyStake;
 window.__own=buyCompany;
 window.__rename=renameCompany;
@@ -2570,6 +2925,12 @@ state = loadState();
 if(state){ settle(); }
 lastPhase = phaseNow(); lastDay = todayKey();
 render();
+if(document.addEventListener){
+  document.addEventListener('click', function once(){
+    if(musicLoad() && !music.on) musicStart();
+    if(document.removeEventListener) document.removeEventListener('click', once);
+  }, false);
+}
 setInterval(tick, 1000);
 
 })();
