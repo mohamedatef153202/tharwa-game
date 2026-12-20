@@ -191,6 +191,22 @@ h1,h2,h3{margin:0;font-weight:700}
 .mgr-price{color:#f5e2a0;font-weight:700;font-size:15px;white-space:nowrap}
 .mgr-actions{display:flex;justify-content:flex-end;margin-top:10px}
 .spark{display:block;margin-top:4px;opacity:.9}
+
+/* ===== 4.0: عرض كامل + عمودين على التابلت ===== */
+html,body{width:100%;max-width:100%;overflow-x:hidden;background:#08080b}
+.wrap{max-width:1340px;margin:0 auto;padding:14px 18px 44px;position:relative;z-index:1}
+.cols{display:block}
+.col-main,.col-side{min-width:0}
+@media (min-width:900px){
+  .wrap{max-width:1340px;padding:16px 22px 48px}
+  .cols{display:grid;grid-template-columns:1.45fr 1fr;gap:18px;align-items:start}
+  .tabs{flex-wrap:nowrap}
+  .tab{flex:1 1 0;padding:14px 10px;font-size:15px}
+  .btn,.opt{min-height:46px}
+  #sky{height:210px}
+}
+@media (min-width:1200px){ .wrap{max-width:1400px} .cols{grid-template-columns:1.55fr 1fr;gap:22px} }
+@media (max-width:599px){ .wrap{padding:10px 12px 36px} #sky{height:150px} .tab{flex:1 1 44%;font-size:14px} }
 </style>
 </head>
 <body>
@@ -4644,37 +4660,39 @@ function renderGame(){
   }
   if(!state.result && !state.current && ui.tab==='game') ensureCard();
   var html = headerHtml() + tabsHtml();
+  var main='', side='';
   if(ui.tab==='family'){
-    html += familyHtml();
+    main += familyHtml();
   } else if(ui.tab==='assets'){
-    html += assetsTabHtml();
+    main += assetsTabHtml();
   } else if(ui.tab==='origin'){
-    html += originHtml();
+    main += originHtml();
   } else if(ui.tab==='skills'){
-    html += skillsHtml();
+    main += skillsHtml();
   } else if(ui.tab==='bank'){
-    html += bankHtml();
+    main += bankHtml();
   } else if(ui.tab==='markets'){
-    html += marketsHtml();
+    main += marketsHtml();
   } else if(ui.tab==='influence'){
-    html += influenceHtml();
+    main += influenceHtml();
   } else if(ui.tab==='team'){
-    html += teamHtml();
+    main += teamHtml();
   } else if(ui.tab==='market'){
-    html += marketHtml();
+    main += marketHtml();
   } else {
-    if(state.result) html += resultHtml();
-    else if(state.current && state.current.card) html += cardHtml(state.current.card);
-    else html += waitPanelHtml();
-    html += portfolioHtml();
-    html += traitsHtml();
-    html += goalHtml();
-    html += glossaryHtml();
-    html += resultsHtml();
-    html += logHtml();
+    if(state.result) main += resultHtml();
+    else if(state.current && state.current.card) main += cardHtml(state.current.card);
+    else main += waitPanelHtml();
+    main += goalHtml();
+    side += portfolioHtml();
+    side += resultsHtml();
+    side += traitsHtml();
+    side += glossaryHtml();
+    side += logHtml();
   }
+  html += '<div class="cols"><div class="col-main">'+main+'</div><div class="col-side">'+side+'</div></div>';
   html += '<button class="btn ghost" onclick="__restart()">ابدأ من الأول (يمسح التقدم)</button>';
-  html += '<div class="foot">تقدمك محفوظ على جهازك · نسخة 3.2</div>';
+  html += '<div class="foot">تقدمك محفوظ على جهازك · نسخة 4.0</div>';
   app.innerHTML = html;
   if(absenceLines.length) showAbsence();
 }
