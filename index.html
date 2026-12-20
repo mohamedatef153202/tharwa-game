@@ -92,6 +92,8 @@ h1,h2,h3{margin:0;font-weight:700}
 .daybar{position:relative;height:5px;border-radius:3px;background:#1a1820;margin:8px 0 4px;overflow:hidden}
 .daybar-fill{height:100%;background:linear-gradient(90deg,#f0c060,#d4af37);border-radius:3px;transition:width .9s linear}
 .daybar-night{position:absolute;top:0;right:66.66%;bottom:0;background:rgba(60,80,140,.35);width:33.34%}
+#errbar{display:none;position:fixed;left:0;right:0;top:0;z-index:70;background:#5a1010;color:#ffdede;padding:10px 14px;font-size:13px;line-height:1.5;direction:rtl}
+.ask{width:100%;padding:12px;border-radius:10px;border:1px solid rgba(212,175,55,.5);background:#14131a;color:#f0e6d2;font-family:inherit;font-size:16px;margin-top:10px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;max-width:88%;background:rgba(22,20,15,.97);border:1px solid rgba(212,175,55,.6);color:#f5e2a0;padding:12px 18px;border-radius:12px;font-size:14px;line-height:1.5;opacity:0;transition:opacity .3s;pointer-events:none;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.5)}
 .vol{width:86px;height:26px;accent-color:#d4af37;background:transparent;border:0}
 .clockline{display:flex;justify-content:space-between;align-items:center;gap:8px;
@@ -188,6 +190,7 @@ h1,h2,h3{margin:0;font-weight:700}
 </head>
 <body>
 <canvas id="sky"></canvas>
+<div id="errbar"></div>
 <div class="wrap" id="app"></div>
 <script>
 /* بيانات اللعبة: أعمار، فئات وظائف، وظائف، قوالب بطاقات، بطاقات عامة */
@@ -2772,14 +2775,30 @@ function buyCompany(ci){
   addLog('اشتريت شركة '+c.name+' بـ '+fmt(c.val)+' ج.م.');
   saveState(); render();
 }
+function askText(title, def, cb){
+  var w=document.createElement('div');
+  w.className='overlay'; w.id='askbox';
+  w.innerHTML='<div class="sheet"><h2>'+esc(title)+'</h2>'
+    + '<input id="askinput" class="ask" type="text" value="'+esc(def||'')+'">'
+    + '<div style="display:flex;gap:8px;margin-top:12px">'
+    + '<button class="btn" id="askok">تمام</button>'
+    + '<button class="btn ghost" id="askno">إلغاء</button></div></div>';
+  document.body.appendChild(w);
+  document.getElementById('askok').onclick=function(){
+    var v=document.getElementById('askinput').value;
+    if(w.parentNode) w.parentNode.removeChild(w);
+    cb(v);
+  };
+  document.getElementById('askno').onclick=function(){ if(w.parentNode) w.parentNode.removeChild(w); };
+}
 function renameCompany(i){
   var a=state.assets[i]; if(!a || !a.owned) return;
-  var nn=window.prompt('اكتب الاسم الجديد للشركة:', a.name);
-  if(!nn) return;
-  nn=String(nn).slice(0,40);
-  addLog('غيّرت اسم الشركة من '+a.name+' لـ '+nn+'.');
-  a.name=nn;
-  saveState(); render();
+  askText('اكتب الاسم الجديد للشركة', a.name, function(v){
+    var nn=String(v||'').replace(/^\s+|\s+$/g,'').slice(0,40);
+    if(!nn){ toast('الاسم فاضي.'); return; }
+    addLog('غيّرت اسم الشركة من '+a.name+' لـ '+nn+'.');
+    a.name=nn; saveState(); render();
+  });
 }
 function invBuy(k, pct){
   var def=null;
@@ -2932,7 +2951,20 @@ function restart(){
   render();
 }
 
-function render(){ if(!state){ renderStart(); return; } renderGame(); }
+function render(){
+  try{
+    if(!state){ renderStart(); return; }
+    renderGame();
+  }catch(err){
+    var bar=document.getElementById('errbar');
+    if(bar){ bar.style.display='block'; bar.textContent='حصل خطأ في العرض: '+(err&&err.message?err.message:err); }
+  }
+}
+window.onerror = function(msg, src, line){
+  var bar=document.getElementById('errbar');
+  if(bar){ bar.style.display='block'; bar.textContent='خطأ: '+msg+' (سطر '+line+')'; }
+  return false;
+};
 
 
 /* ---------- موسيقى بيانو مولّدة (Web Audio) ---------- */
@@ -3057,7 +3089,7 @@ function renderStart(){
     html += '<button class="age-card" onclick="__gender(\'girl\')"><div class="age-emoji">👧</div>'
           + '<div class="age-name">بنت</div><div class="age-desc">هتتولد بشخصية جديدة: اسم وعمر وعيلة، والباقي بيتولد لوحده.</div></button>';
     html += '</div>';
-    html += '<div class="foot">نسخة 3 · اتعملت مخصوص ليك</div>';
+    html += '<div class="foot">نسخة 3.2 · اتعملت مخصوص ليك</div>';
     app.innerHTML = html;
     return;
   }
@@ -3083,7 +3115,7 @@ function renderStart(){
         + '(نجار، مدرس رياضيات، سواق توك توك، صيدلي…). هنصنّفها ونبني عليها رأس المال والدخل والمواقف.</div>';
   html += '<input id="customJob" class="inp" placeholder="اكتب وظيفتك هنا" maxlength="40">';
   html += '<button class="btn" style="margin-top:10px" onclick="__customJob()">اعمل وظيفتي</button></div>';
-  html += '<div class="foot">نسخة 3 · اتعملت مخصوص ليك</div>';
+  html += '<div class="foot">نسخة 3.2 · اتعملت مخصوص ليك</div>';
   app.innerHTML = html;
 }
 function jobCardHtml(name, emoji, info, action){
@@ -4108,7 +4140,7 @@ function renderGame(){
     html += logHtml();
   }
   html += '<button class="btn ghost" onclick="__restart()">ابدأ من الأول (يمسح التقدم)</button>';
-  html += '<div class="foot">تقدمك محفوظ على جهازك · نسخة 3</div>';
+  html += '<div class="foot">تقدمك محفوظ على جهازك · نسخة 3.2</div>';
   app.innerHTML = html;
   if(absenceLines.length) showAbsence();
 }
