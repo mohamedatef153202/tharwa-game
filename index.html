@@ -1689,7 +1689,7 @@ function phaseNow(){
 
 /* ---------- الحالة ---------- */
 function assetsValue(){ var t=0; for(var i=0;i<state.assets.length;i++) t+=state.assets[i].value; return t; }
-function wealth(){ var inv=0; if(state && state.inv){ for(var k in state.inv){ if(state.inv.hasOwnProperty(k)) inv += state.inv[k]; } } return state.cash + assetsValue() + inv; }
+function wealth(){ var inv=0; if(state && state.inv){ for(var k in state.inv){ if(state.inv.hasOwnProperty(k)) inv += state.inv[k]; } } return state.cash + assetsValue() + inv + (state.bank? state.bank.balance : 0); }
 function tierIndex(){
   var w = wealth(), idx=0;
   for(var i=0;i<TIERS.length;i++){ if(w>=TIERS[i].min) idx=i; }
@@ -1736,6 +1736,8 @@ function loadState(){
     if(!s.origin) s.origin=makeOrigin();
     if(!s.skills) s.skills={lang:0,business:0,negotiate:0,marketing:0,craft:0};
     if(!s.inv) s.inv={metals:0,certs:0,stocks:0};
+    if(!s.bank) s.bank={balance:0,tx:[]};
+    if(s.invChatDay===undefined) s.invChatDay=null;
     if(!s.cert) s.cert={score:0,passed:false,attempts:0};
     if(!s.seed) s.seed = Math.floor(Math.random()*2000000000);
     if(!s.genN) s.genN = 0;
@@ -1791,6 +1793,8 @@ function newState(ageId, jobObj, name, origin){
     origin: origin || makeOrigin(),
     skills: {lang:0, business:0, negotiate:0, marketing:0, craft:0},
     inv: {metals:0, certs:0, stocks:0},
+    bank: {balance:0, tx:[]},
+    invChatDay: null,
     cert: {score:0, passed:false, attempts:0},
     assets:[], family:[], seen:[], debt:0, lastSettle:Date.now(), bankrupt:false, day:todayKey(), lastSeen:Date.now(),
     decisions:{market:a.market, night:a.night},
@@ -2052,7 +2056,11 @@ function ensureCard(){
   var rr = mulberry32(((state.seed ^ ((state.genN||0)*2654435761)) >>> 0));
   state.genN = (state.genN||0)+1;
   var sit = null;
-  if(GEN_TPL && Math.random() < 0.65) sit = genSituation(ph, rr);
+  if(state.invChatDay !== todayKey() && Math.random() < 0.35){
+    state.invChatDay = todayKey();
+    sit = genInvestorCard();
+  }
+  if(!sit && GEN_TPL && Math.random() < 0.65) sit = genSituation(ph, rr);
   if(!sit) sit = pickSituation(ph);
   if(!sit){ state.current=null; return; }
   state.seen.push(sit.id);
@@ -2082,6 +2090,74 @@ function successChance(type){
   var base=0.5;
   if(state.cert && state.cert.passed) base += 0.03;
   return Math.min(0.68, base + skillBonus(type));
+}
+function bankTx(label, amt){
+  if(!state.bank) state.bank={balance:0,tx:[]};
+  state.bank.tx.unshift({t:timeStr(minutesOfDay(new Date())), label:label, amt:amt});
+  if(state.bank.tx.length>20) state.bank.tx.length=20;
+}
+function payAmount(amount, label){
+  if(amount<=0) return true;
+  if(!state.bank) state.bank={balance:0,tx:[]};
+  if(state.bank.balance >= amount){ state.bank.balance -= amount; bankTx(label, -amount); return true; }
+  if(state.cash >= amount){ state.cash -= amount; return true; }
+  var need = amount - state.bank.balance;
+  if(state.cash >= need){
+    state.cash -= need; bankTx(label, -state.bank.balance); state.bank.balance = 0; return true;
+  }
+  return false;
+}
+function bankDeposit(){
+  var amt = Math.round(state.cash*0.5);
+  if(amt<100){ alert('الكاش قليل.'); return; }
+  state.cash -= amt; state.bank.balance += amt;
+  bankTx('إيداع من الكاش', amt);
+  addLog('حوّلت '+fmt(amt)+' ج.م للحساب البنكي.');
+  saveState(); render();
+}
+function bankWithdraw(){
+  var amt = Math.round(state.bank.balance*0.5);
+  if(amt<100){ alert('الرصيد البنكي قليل.'); return; }
+  state.bank.balance -= amt; state.cash += amt;
+  bankTx('سحب كاش', -amt);
+  addLog('سحبت '+fmt(amt)+' ج.م من الحساب.');
+  saveState(); render();
+}
+function genInvestorCard(){
+  var r = Math.random;
+  var names=['م. سليم عبد الحكيم','م. هالة فهمي','م. طارق الشامي','م. نادية عوض','م. رفعت الجندي','م. منى الشرقاوي'];
+  var pers=['رجل أعمال هادي','مستثمرة صاعدة','خبير أسهم قديم','تاجر مخضرم','مستثمر ملائكي','مدير صندوق'];
+  var back=['بنى شركة شحن من الصفر','ورث مصنع صغير وكبّره','اشتغل في البورصة 20 سنة','بدأ من محل صغير','استثمر في 30 شركة','اشتغل في بنك استثمار'];
+  var topic=['التوسع في السوق المحلي','دخول سوق الخليج','شراء شركة صغيرة','تمويل مشروع جديد','الاستثمار في الأصول'];
+  var inv={name:names[Math.floor(r()*names.length)], persona:pers[Math.floor(r()*pers.length)],
+    bg:back[Math.floor(r()*back.length)], topic:topic[Math.floor(r()*topic.length)],
+    needW: 50000 + Math.floor(r()*150000), needRep: 55 + Math.floor(r()*10), needSkill: 20 + Math.floor(r()*30)};
+  var w=wealth(), rep=state.traits.rep, sk=state.skills.business||0;
+  var missing=[];
+  if(w<inv.needW) missing.push('ثروة '+fmt(inv.needW)+' ج.م (عندك '+fmt(w)+')');
+  if(rep<inv.needRep) missing.push('سمعة '+inv.needRep+' (عندك '+Math.round(rep)+')');
+  if(sk<inv.needSkill) missing.push('مهارة أعمال '+inv.needSkill+' (عندك '+sk+')');
+  var passed = missing.length===0;
+  var body = inv.name+' ('+inv.persona+') — '+inv.bg+'. بيسأل عن '+inv.topic+'.';
+  var opts=[];
+  if(passed){
+    body += ' قعد معاك وقال: عاجبني شغلك، وممكن ندخل مع بعض في صفقة.';
+    opts=[
+      {l:'ادخل شراكة معاه', r:'med', rel:0, w:{c:.5,t:'الشراكة نجحت ودخل كاش.',a:0}, f:{c:-.15,t:'الشراكة تعبت وكانت بطيئة.'}},
+      {l:'خد استثمار منه من غير شراكة', r:'low', rel:0, w:{c:.25,t:'استثمر من غير ما يشارك في القرار.',a:0}, f:{c:0,t:'رفض الشروط ومشي.'}},
+      {l:'اطلب نصيحة بس', r:'none', rel:0, w:{c:.05,t:'نصيحته وفرتلك فلوس.',a:0}, f:{c:0,t:'النصيحة كانت عامة.'}},
+      {l:'ارفض بأدب', r:'none', rel:0, w:{c:0,t:'حافظت على استقلالك.',a:0}, f:{c:0,t:'الفرصة راحت.'}}
+    ];
+  } else {
+    body += ' بص على أرقامك وقال: مش وقته، ارجعلي لما تكبر شوية.';
+    opts=[
+      {l:'اسأله إيه الناقص بالظبط', r:'none', rel:0, w:{c:0,t:'الناقص: '+missing.join(' · '),a:0}, f:{c:0,t:'مردش عليك.',a:0}},
+      {l:'اشتغل على الناقص وارجعله', r:'low', rel:0, w:{c:-.02,t:'حجزت معاد تاني.',a:0}, f:{c:0,t:'ضيعت وقتك.',a:0}},
+      {l:'حاول تقنعه بفكرة', r:'med', rel:0, w:{c:.1,t:'اقتنع شوية ووعد يفكر.',a:0}, f:{c:0,t:'رفض بذوق ومشي.',a:0}},
+      {l:'امشي', r:'none', rel:0, w:{c:0,t:'مشيت.',a:0}, f:{c:0,t:'مشيت.',a:0}}
+    ];
+  }
+  return {id:'inv_'+Date.now(), type:'مستثمر', text:body, opts:opts};
 }
 function chooseOption(idx){
   var cur = state.current;
@@ -2125,9 +2201,9 @@ function buyAsset(key){
   var def=null;
   for(var i=0;i<ASSETS.length;i++){ if(ASSETS[i].k===key) def=ASSETS[i]; }
   if(!def) return;
-  if(state.cash < def.price){ alert('الكاش مش كفاية. محتاج '+fmt(def.price)+' ج.م.'); return; }
+  if(state.cash + (state.bank?state.bank.balance:0) < def.price){ alert('الكاش والحساب مش كفاية. محتاج '+fmt(def.price)+' ج.م.'); return; }
   if(!confirm('هتشتري '+def.name+' بـ '+fmt(def.price)+' ج.م؟')) return;
-  state.cash -= def.price;
+  payAmount(def.price, 'شراء '+def.name);
   state.assets.push({key:def.k, name:def.name, level:1, value:def.price,
     inc:def.inc, cost:def.cost, vol:def.vol, broken:false, employees:0});
   addLog('اشتريت '+def.name+' بـ '+fmt(def.price)+' ج.م.');
@@ -2232,9 +2308,9 @@ function takeExam(){
 function buyStake(ci, pct){
   var c=COMPANIES[ci]; if(!c) return;
   var price=Math.round(c.val*pct);
-  if(state.cash<price){ alert('محتاج '+fmt(price)+' ج.م لشراء '+Math.round(pct*100)+'% من '+c.name+'.'); return; }
+  if(state.cash + (state.bank?state.bank.balance:0) < price){ alert('محتاج '+fmt(price)+' ج.م لشراء '+Math.round(pct*100)+'% من '+c.name+'.'); return; }
   if(!confirm('هتشتري '+Math.round(pct*100)+'% من '+c.name+' بـ '+fmt(price)+' ج.م؟')) return;
-  state.cash -= price;
+  payAmount(price, 'حصة في '+c.name);
   state.assets.push({key:'co_'+ci, name:c.name+' ('+Math.round(pct*100)+'%)', level:1,
     value:price, inc:Math.round(c.inc*pct), cost:0, vol:.09, broken:false, employees:0, kind:'company', stake:Math.round(pct*100)});
   addLog('اشتريت '+Math.round(pct*100)+'% من '+c.name+' بـ '+fmt(price)+' ج.م.');
@@ -2242,9 +2318,9 @@ function buyStake(ci, pct){
 }
 function buyCompany(ci){
   var c=COMPANIES[ci]; if(!c) return;
-  if(state.cash<c.val){ alert('محتاج '+fmt(c.val)+' ج.م لشراء الشركة كاملة.'); return; }
+  if(state.cash + (state.bank?state.bank.balance:0) < c.val){ alert('محتاج '+fmt(c.val)+' ج.م لشراء الشركة كاملة.'); return; }
   if(!confirm('هتشتري '+c.name+' كاملة بـ '+fmt(c.val)+' ج.م؟')) return;
-  state.cash -= c.val;
+  payAmount(c.val, 'شراء شركة '+c.name);
   state.assets.push({key:'co_'+ci, name:c.name, level:1, value:c.val,
     inc:c.inc, cost:c.cost, vol:.07, broken:false, employees:0, kind:'company', stake:100, owned:true});
   addLog('اشتريت شركة '+c.name+' بـ '+fmt(c.val)+' ج.م.');
@@ -2266,8 +2342,7 @@ function invBuy(k, pct){
   if(wealth()<def.min){ alert(def.name+' يفتح عند ثروة '+fmt(def.min)+' ج.م.'); return; }
   var amount=Math.round(state.cash*pct);
   if(amount<100){ alert('المبلغ صغير جدًا.'); return; }
-  if(state.cash<amount){ alert('الكاش مش كفاية.'); return; }
-  state.cash -= amount;
+  if(!payAmount(amount, 'استثمار '+def.name)){ alert('الكاش والحساب مش كفاية.'); return; }
   state.inv[k]=(state.inv[k]||0)+amount;
   addLog('استثمرت '+fmt(amount)+' ج.م في '+def.name+'.');
   saveState(); render();
@@ -2508,6 +2583,7 @@ function tabsHtml(){
        + '<button class="tab'+(ui.tab==='assets'?' on':'')+'" onclick="__tab(\'assets\')">أصولي</button>'
        + '<button class="tab'+(ui.tab==='origin'?' on':'')+'" onclick="__tab(\'origin\')">أهلي</button>'
        + '<button class="tab'+(ui.tab==='skills'?' on':'')+'" onclick="__tab(\'skills\')">مهارات</button>'
+       + '<button class="tab'+(ui.tab==='bank'?' on':'')+'" onclick="__tab(\'bank\')">بنك</button>'
        + '<button class="tab'+(ui.tab==='family'?' on':'')+'" onclick="__tab(\'family\')">عيلتي</button></div>';
 }
 function traitsHtml(){
@@ -2697,6 +2773,24 @@ function assetsTabHtml(){
   }
   return html;
 }
+function bankHtml(){
+  var b=state.bank||{balance:0,tx:[]};
+  var html='<div class="panel"><h3>حسابي البنكي</h3>';
+  html += '<div class="kv"><span>رصيد الحساب</span><b dir="ltr">'+fmt(b.balance)+' ج.م</b></div>';
+  html += '<div class="kv"><span>الكاش في إيدك</span><b dir="ltr">'+fmt(state.cash)+' ج.م</b></div>';
+  html += '<div class="small muted" style="margin-top:6px">الكارت بيخصم من الحساب الأول، ولو الرصيد مش كفاية بيكمل من الكاش.</div>';
+  html += '<button class="btn" style="margin-top:10px" onclick="__deposit()">حوّل نص الكاش للحساب</button>';
+  html += '<button class="btn ghost" style="margin-top:8px" onclick="__withdraw()">اسحب نص رصيد الحساب كاش</button>';
+  html += '</div>';
+  html += '<div class="panel"><h3>آخر حركات الحساب</h3>';
+  if(!b.tx.length) html += '<div class="small muted">مفيش حركات لسه.</div>';
+  for(var i=0;i<b.tx.length;i++){
+    var t=b.tx[i];
+    html += '<div class="kv"><span>'+esc(t.label)+'</span><b dir="ltr">'+(t.amt>0?'+':'')+fmt(t.amt)+' ج.م</b></div>';
+  }
+  html += '</div>';
+  return html;
+}
 function skillsHtml(){
   var html='<div class="panel"><h3>مهاراتي</h3>';
   for(var i=0;i<SKILLS.length;i++){
@@ -2783,6 +2877,8 @@ function renderGame(){
     html += originHtml();
   } else if(ui.tab==='skills'){
     html += skillsHtml();
+  } else if(ui.tab==='bank'){
+    html += bankHtml();
   } else {
     if(state.result) html += resultHtml();
     else if(state.current && state.current.card) html += cardHtml(state.current.card);
@@ -2905,6 +3001,8 @@ window.__repair=repairAsset;
 window.__hire=hireEmp;
 window.__fire=fireEmp;
 window.__loan=takeLoan;
+window.__deposit=bankDeposit;
+window.__withdraw=bankWithdraw;
 window.__invbuy=invBuy;
 window.__invsell=invSell;
 window.__stake=buyStake;
