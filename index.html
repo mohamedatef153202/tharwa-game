@@ -184,11 +184,11 @@ h1,h2,h3{margin:0;font-weight:700}
 /* بيانات اللعبة: أعمار، فئات وظائف، وظائف، قوالب بطاقات، بطاقات عامة */
 
 var AGES = {
-  child: {id:'child', name:'طفل', emoji:'🧒', mulCap:.35, mulInc:.4, market:20, night:3,
+  child: {id:'child', name:'طفل', emoji:'🧒', mulCap:.35, mulInc:.4, market:20, night:3, startAge:12,
     desc:'بتدأ بفلوس قليلة، بس عندك وقت وأفكار. قراراتك عن التعليم وأول مشروع صغير.'},
-  young: {id:'young', name:'شاب', emoji:'🧑', mulCap:1, mulInc:1, market:20, night:3,
+  young: {id:'young', name:'شاب', emoji:'🧑', mulCap:1, mulInc:1, market:20, night:3, startAge:20,
     desc:'التوازن: رأس مال معقول، وقت كافي، وقدرة على المخاطرة.'},
-  old: {id:'old', name:'كبير', emoji:'🧓', mulCap:2.2, mulInc:1.3, market:15, night:2,
+  old: {id:'old', name:'كبير', emoji:'🧓', mulCap:2.2, mulInc:1.3, market:15, night:2, startAge:45,
     desc:'معاك رأس مال أكبر وخبرة، بس وقتك أقل: قرارين سوق وقرار ليل واحد في اليوم.'}
 };
 
@@ -1735,6 +1735,8 @@ var MARKET_OPEN_MIN = 600, MARKET_CLOSE_MIN = 870;
 var NIGHT_START_MIN = 1200, NIGHT_END_MIN = 120;
 var MARRIAGE_MIN_WEALTH = 40000;
 var MONTH_DAYS = 30;
+var RETIRE_AGE = 70;
+var INFL_BASE = 0.09;
 var PLACES = ['السوق','الحي','البلد','المدينة','المنطقة الصناعية'];
 var PEOPLE = ['حسن','سيد','كريم','مصطفى','عبده','رجب','شريف','عماد'];
 
@@ -1817,7 +1819,7 @@ function dailyIncome(){
   var repMul = 1 + (state.traits.rep-50)*0.006;
   var placeMul = cityOpen() ? 1 : 0.55;
   var bonus = 1 + examBonus() + langBonus();
-  return Math.round(j.income * ageMul * repMul * placeMul * bonus + familyHelp());
+  return Math.round((j.income * ageMul * repMul * placeMul * bonus + familyHelp()) * (state.infl||1));
 }
 function decisionsCap(ph){
   var a = AGES[state.age] || AGES.young;
@@ -1857,6 +1859,11 @@ function loadState(){
     if(s.bankrupt===undefined) s.bankrupt=false;
     if(!s.traits) s.traits={risk:50,wisdom:50,rep:50,family:50,greed:50};
     if(!s.decisions) s.decisions={market:3,night:2};
+    if(s.ageNum===undefined) s.ageNum=(AGES[s.age]||AGES.young).startAge||20;
+    if(!s.yearNo) s.yearNo=1;
+    if(s.ageFrac===undefined) s.ageFrac=0;
+    if(!s.infl) s.infl=1;
+    if(s.retired===undefined) s.retired=false;
     mkInit(s);
     return s;
   }catch(e){ return null; }
@@ -1919,6 +1926,7 @@ function newState(ageId, jobObj, name, origin){
     v:6, age:ageId, job:jobObj,
     seed: (function(){ var m=/[?&]seed=(\d+)/.exec(location.search); return m?parseInt(m[1],10):Math.floor(Math.random()*2000000000); })(),
     genN:0, name:(name||'محمد'), cash:cap, daysPlayed:0,
+    ageNum:(a.startAge||20), yearNo:1, ageFrac:0, infl:1, retired:false,
     traits:{risk:50, wisdom:50, rep:50, family:50, greed:50},
     origin: origin || makeOrigin(),
     skills: {lang:0, business:0, negotiate:0, marketing:0, craft:0},
@@ -1952,12 +1960,12 @@ function assetIncomeTotal(){
     if(a.broken) continue;
     t += a.inc * (1+0.5*(a.level-1)) * (1+EMP_BONUS*(a.employees||0));
   }
-  return Math.round(t);
+  return Math.round(t*(state.infl||1));
 }
 function assetCostTotal(){
   var t=0;
   for(var i=0;i<state.assets.length;i++){ if(!state.assets[i].broken) t += state.assets[i].cost; }
-  return Math.round(t);
+  return Math.round(t*(state.infl||1));
 }
 function settle(){
   var now = Date.now();
@@ -1979,7 +1987,7 @@ function settle(){
     var mult=(1+0.5*(a.level-1))*(1+EMP_BONUS*(a.employees||0));
     inc += Math.round(a.inc*mult*days);
     cost += Math.round(a.cost*days);
-    var drift = 1 + (Math.random()*2-1)*a.vol*Math.sqrt(days);
+    var drift = (1+0.08*days) * (1 + (Math.random()*2-1)*a.vol*Math.sqrt(days));
     a.value = Math.max(0, Math.round(a.value*drift));
     if(Math.random() < 0.02*a.vol*10*days){
       a.broken = true; brokenNow.push(a.name);
@@ -2047,6 +2055,23 @@ function settle(){
     }
   }
 
+  /* السنة في اللعبة = يوم من أيام الواقع: العمر +1 والتاريخ +سنة */
+  state.ageFrac = (state.ageFrac||0) + days;
+  var yrs = Math.floor(state.ageFrac);
+  if(yrs > 0){
+    state.ageFrac -= yrs;
+    state.ageNum += yrs;
+    state.yearNo += yrs;
+    var inflRate = INFL_BASE*(0.7+Math.random()*0.7);
+    state.infl = (state.infl||1)*Math.pow(1+inflRate, yrs);
+    lines.push('عدّت '+yrs+' سنة: بقيت عندك '+state.ageNum+' سنة (السنة '+state.yearNo
+      + '). التضخم '+Math.round(inflRate*100)+'% والأسعار والأجور اتحركوا.');
+    if(state.ageNum >= RETIRE_AGE){
+      state.retired = true;
+      lines.push('وصلت سن الاعتزال ('+RETIRE_AGE+' سنة). اللعبة خلصت وعمرك اتحسب.');
+    }
+  }
+
   if(todayKey() !== state.day){
     state.day = todayKey();
     state.decisions = {market:decisionsCap('market'), night:decisionsCap('night')};
@@ -2083,6 +2108,12 @@ function typeWeight(t){
   else if(t==='سوق') w = 1 + tr.risk/120;
   else if(t==='أهل') w = 0.8 + (state.origin? state.origin.rel/80 : 0.6);
   if(t==='عيلة' && !state.family.length) w = w*0.45;
+  var age = state.ageNum || 22;
+  if(t==='مخاطرة') w *= age<30 ? 1.35 : (age<48 ? 1 : 0.7);
+  else if(t==='صحة') w *= age>=50 ? 1.7 : 0.85;
+  else if(t==='عيلة'||t==='أهل') w *= age>=28 ? 1.25 : 0.9;
+  else if(t==='سمعة') w *= age>=35 ? 1.2 : 1;
+  else if(t==='تعليم') w *= age<40 ? 1.2 : 0.9;
   return w;
 }
 function availableFor(phase){
@@ -2272,9 +2303,9 @@ function genInvestorCard(){
   var topic=['التوسع في السوق المحلي','دخول سوق الخليج','شراء شركة صغيرة','تمويل مشروع جديد','الاستثمار في الأصول'];
   var inv={name:names[Math.floor(r()*names.length)], persona:pers[Math.floor(r()*pers.length)],
     bg:back[Math.floor(r()*back.length)], topic:topic[Math.floor(r()*topic.length)],
-    needW: 50000 + Math.floor(r()*150000), needRep: 55 + Math.floor(r()*10), needSkill: 20 + Math.floor(r()*30)};
+    needW: Math.round((50000 + Math.floor(r()*150000))*(1+(state.yearNo-1)*0.07)), needRep: 55 + Math.floor(r()*10), needSkill: 20 + Math.floor(r()*30)};
   var w=wealth(), rep=state.traits.rep, sk=state.skills.business||0;
-  inv.needFame = 1 + Math.floor(Math.random()*3);
+  inv.needFame = Math.min(4, 1 + Math.floor(state.yearNo/4) + Math.floor(Math.random()*2));
   inv.needLang = Math.random()<0.5 ? 30 : 0;
   var missing=[];
   if(w<inv.needW) missing.push('ثروة '+fmt(inv.needW)+' ج.م (عندك '+fmt(w)+')');
@@ -2777,12 +2808,12 @@ function headerHtml(){
           + fmt(state.debt)+' ج.م</b> — الفايدة 1.2% يومي</div>';
   }
   html += '<div class="small muted" style="margin-top:6px">'
-        + '📍 '+(cityOpen()?'المدينة':'القرية')+' · الشهرة: '+esc(fameName())
+        + '📍 '+(cityOpen()?'المدينة':'القرية')+' · '+state.ageNum+' سنة · السنة '+state.yearNo+' · الشهرة: '+esc(fameName())
         + ' · الامتحانات الناجحة: '+examCount()+'/'+EXAMS.length+'</div>';
   html += '<div class="clockline">'+phaseBadge()
         + '<button class="music-btn'+(music.on?' on':'')+'" onclick="__music()">'
         + (music.on?'🎵 الموسيقى شغالة':'🔇 الموسيقى مقفولة')+'</button>'
-        + '<span class="small muted">قرارات النهاردة: سوق '
+        + '<span class="small muted">فرص السنة: سوق '
         + state.decisions.market+' · ليل '+state.decisions.night+'</span></div>';
   html += '<div class="small muted" style="margin-top:6px">مفيش سقف للمكسب: كل صفقة بتتحسب على رصيدك، '
         + 'فكل ما تكبر المكاسب بتكبر معاك — وممكن تخسر كل حاجة برضه.</div>';
@@ -3217,9 +3248,9 @@ function settleMarkets(days, lines){
     var dk=DISTRICTS[i].k;
     var dd=state.district[dk];
     dd.prev=dd.idx;
-    dd.idx = dd.idx*(1+(Math.random()*2-1)*DISTRICTS[i].vol*Math.sqrt(days));
-    if(dd.idx<50) dd.idx=50;
-    if(dd.idx>340) dd.idx=340;
+    dd.idx = dd.idx*(1+0.07*days)*(1+(Math.random()*2-1)*DISTRICTS[i].vol*Math.sqrt(days));
+    if(dd.idx<40) dd.idx=40;
+    if(dd.idx>6000) dd.idx=6000;
   }
   /* إيجار وصيانة */
   var rent=0, keep=0;
@@ -3237,9 +3268,9 @@ function settleMarkets(days, lines){
   /* أسعار السوق السوداء */
   for(i=0;i<SMUG.length;i++){
     k=SMUG[i].k;
-    var np=state.smug.price[k]*(1+(Math.random()*2-1)*SMUG[i].vol*Math.sqrt(days));
-    if(np<SMUG[i].base*0.45) np=SMUG[i].base*0.45;
-    if(np>SMUG[i].base*3.2) np=SMUG[i].base*3.2;
+    var np=state.smug.price[k]*(1+0.06*days)*(1+(Math.random()*2-1)*SMUG[i].vol*Math.sqrt(days));
+    if(np<SMUG[i].base*0.3) np=SMUG[i].base*0.3;
+    if(np>SMUG[i].base*40) np=SMUG[i].base*40;
     state.smug.price[k]=np;
     var q=state.smug.qty[k]||0;
     if(q>0 && Math.random() < SMUG[i].risk*0.05*days){
@@ -3253,9 +3284,9 @@ function settleMarkets(days, lines){
   var dMove=(Math.random()*2-1)*0.012*Math.sqrt(days);
   for(i=0;i<FX_DEFS.length;i++){
     k=FX_DEFS[i].k;
-    var pv=state.fx.price[k]*(1+FX_DEFS[i].corr*dMove+(Math.random()*2-1)*FX_DEFS[i].vol*0.5*Math.sqrt(days));
-    if(pv<FX_DEFS[i].base*0.4) pv=FX_DEFS[i].base*0.4;
-    if(pv>FX_DEFS[i].base*3.5) pv=FX_DEFS[i].base*3.5;
+    var pv=state.fx.price[k]*(1+0.05*days)*(1+FX_DEFS[i].corr*dMove+(Math.random()*2-1)*FX_DEFS[i].vol*0.5*Math.sqrt(days));
+    if(pv<FX_DEFS[i].base*0.25) pv=FX_DEFS[i].base*0.25;
+    if(pv>FX_DEFS[i].base*40) pv=FX_DEFS[i].base*40;
     state.fx.price[k]=pv;
   }
 
@@ -3600,6 +3631,20 @@ function marketsHtml(){
 }
 
 function renderGame(){
+  if(state.retired){
+    var tw = wealth();
+    app.innerHTML = '<div class="card"><div class="card-title">اعتزلت بعد عمر طويل</div>'
+      + '<div class="card-text">قفلت صفحة '+state.ageNum+' سنة (السنة '+state.yearNo+').</div>'
+      + '<div class="kv"><span>الثروة النهائية</span><b dir="ltr">'+fmt(tw)+' ج.م</b></div>'
+      + '<div class="kv"><span>المستوى</span><b>'+esc(TIERS[tierIndex()].name)+'</b></div>'
+      + '<div class="kv"><span>الشهرة</span><b>'+esc(fameName())+'</b></div>'
+      + '<div class="kv"><span>عقاراتك</span><b dir="ltr">'+state.realty.length+'</b></div>'
+      + '<div class="kv"><span>عيلتك</span><b dir="ltr">'+state.family.length+'</b></div>'
+      + '<div class="kv"><span>امتحانات ناجحة</span><b dir="ltr">'+examCount()+'/'+EXAMS.length+'</b></div>'
+      + '<div class="small muted" style="margin-top:10px">اللي بنيته في العمر ده هو نتيجتك. تقدر تبدأ عمر جديد من الأول.</div>'
+      + '<button class="btn" style="margin-top:14px" onclick="__restart()">ابدأ عمر جديد</button></div>';
+    return;
+  }
   if(state.bankrupt){
     app.innerHTML = '<div class="card result-lose"><div class="card-title">إفلاس</div>'
       + '<div class="card-text">الدين بقى أكبر من ثروتك، ومفيش طريقة تسدد. لازم تبدأ من الأول.</div>'
