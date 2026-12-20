@@ -96,8 +96,8 @@ h1,h2,h3{margin:0;font-weight:700}
 .bar{height:9px;border-radius:9px;background:#231f18;overflow:hidden;margin-top:10px}
 .bar-fill{height:100%;background:linear-gradient(90deg,#8a6d1f,#d4af37,#f5e2a0);border-radius:9px}
 .bar-labels{display:flex;justify-content:space-between;font-size:11.5px;color:#8e8471;margin-top:4px}
-.tabs{display:flex;gap:8px;margin-bottom:12px}
-.tab{flex:1;padding:12px;border-radius:12px;background:#141317;
+.tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.tab{flex:1 1 96px;padding:12px;border-radius:12px;background:#141317;
   border:1px solid rgba(255,255,255,.08);color:#b9b0a0;font-family:inherit;
   font-size:15px;font-weight:700;cursor:pointer}
 .tab.on{background:#1e1b12;border-color:rgba(212,175,55,.5);color:#f5e2a0}
@@ -707,6 +707,7 @@ var EXAMS = [
  {k:'uni',    name:'الجامعة',          cost:2500, need:65, prize:8000,  income:0.10, desc:'بيفتح مناصب ومستثمرين'},
  {k:'cert',   name:'شهادة مهنية',      cost:6000, need:78, prize:20000, income:0.15, desc:'بيفتح أعلى المناصب'}
 ];
+
 
 /* ====================== بنك المواقف ======================
    sit(type, minTier, rare, text, [4 خيارات])
@@ -1661,6 +1662,71 @@ sit('عيلة',0,0,
   o('ابعت حاجة معاهم','none',0,0,'فرحوا بالحاجة.','افتقدوك.',0,-2),
   o('مش فاضي','none',0,0,'شغلك كمل.','العلاقة بقت أبرد.',0,-4)]);
 
+
+/* ====================== 3.0: أسواق جديدة ======================
+   1) سوق عقارات  2) سوق سوداء  3) سوق عملات ودهب  4) استثمارات أوسع
+   كل الأرقام محلية ومتولدة جوه اللعبة، مفيش أي اتصال بالنت.
+   ============================================================ */
+
+/* ---------- 6) سوق العقارات ---------- */
+var DISTRICTS = [
+ {k:'village',   name:'القرية',            mult:0.55, vol:0.006, rent:1.10},
+ {k:'midan',     name:'وسط المدينة',        mult:1.20, vol:0.010, rent:1.25},
+ {k:'corniche',  name:'الكورنيش',           mult:1.90, vol:0.012, rent:1.35},
+ {k:'industrial',name:'المنطقة الصناعية',   mult:0.95, vol:0.014, rent:1.15},
+ {k:'compound',  name:'الكمبوند',           mult:3.20, vol:0.008, rent:1.05}
+];
+var REALTY_TYPES = [
+ {k:'flat', name:'شقة',  base:70000, rentRate:0.0090},
+ {k:'shop', name:'محل',  base:110000, rentRate:0.0130},
+ {k:'land', name:'أرض',  base:30000, rentRate:0.0030}
+];
+var REALTY_SELL_FEE = 0.08;      /* عمولة بيع 8% */
+var REALTY_KEEP_FEE = 0.0006;    /* صيانة يومية على العقار */
+
+/* ---------- 7) السوق السوداء ---------- */
+var SMUG = [
+ {k:'cigs',    name:'شحنة سجائر',      base:9000,  vol:0.12, risk:0.26, note:'بضاعة مطلوبة دايمًا، رقابة على التبغ شديدة'},
+ {k:'parts',   name:'قطع غيار مستوردة',base:6000,  vol:0.10, risk:0.18, note:'مخاطرة أقل، هامش أقل'},
+ {k:'phones',  name:'موبايلات مهربة',  base:24000, vol:0.15, risk:0.34, note:'الجمارك بتراقبها'},
+ {k:'meds',    name:'أدوية مهربة',     base:15000, vol:0.13, risk:0.40, note:'أعلى مخاطرة وأعلى مكسب'},
+ {k:'fuel',    name:'وقود',            base:12000, vol:0.09, risk:0.30, note:'سوق كبير بس ملاحقة عليه'},
+ {k:'goldraw', name:'دهب خام',         base:40000, vol:0.11, risk:0.44, note:'الرقابة على الدهب صعبة جدًا'}
+];
+var SMUG_BUY_PREMIUM = 0.05;  /* بتشتري أغلى 5% من سعر السوق */
+
+/* ---------- 8) سوق العملات والدهب ---------- */
+var FX_DEFS = [
+ {k:'usd',  name:'دولار أمريكي', unit:'$',    base:48.5,  vol:0.010, corr:1.00, spread:0.015},
+ {k:'eur',  name:'يورو',         unit:'€',    base:52.5,  vol:0.009, corr:0.75, spread:0.018},
+ {k:'sar',  name:'ريال سعودي',   unit:'ر.س',  base:12.9,  vol:0.002, corr:0.06, spread:0.020},
+ {k:'gold', name:'دهب (جرام)',   unit:'جم',   base:4300,  vol:0.012, corr:1.60, spread:0.020}
+];
+
+/* ---------- 9) استثمارات أوسع ---------- */
+var FUNDS = [
+ {k:'equity',  name:'صندوق أسهم',      min:20000, vol:0.050, yield:0.0012, note:'أعلى مخاطرة، بيربح مع السوق'},
+ {k:'bond',    name:'صندوق دخل ثابت',  min:10000, vol:0.008, yield:0.0008, note:'هادئ، عائد صغير ثابت'},
+ {k:'realest', name:'صندوق عقاري',      min:50000, vol:0.022, yield:0.0011, note:'بيتحرك مع العقارات'},
+ {k:'money',   name:'صندوق نقدي',      min:5000,  vol:0.001, yield:0.0005, note:'زي حساب توفير، مخاطرة شبه صفر'}
+];
+var CERT_TYPES = [
+ {k:'c3',  name:'شهادة قصيرة (3 أيام)',   term:3,   rate:0.0080},
+ {k:'c7',  name:'شهادة أسبوع',            term:7,   rate:0.0100},
+ {k:'c30', name:'شهادة شهر',              term:30,  rate:0.0125},
+ {k:'c90', name:'شهادة 3 شهور',           term:90,  rate:0.0150}
+];
+var CERT_BREAK_FEE = 0.10;  /* كسر الشهادة بدري: خصم 10% من الأصل */
+
+var PROJECTS = [
+ {k:'cart',    name:'عربية فول',       need:25000,  daily:0.020, risk:0.10, days:20, note:'مشروع صغير بيدخل كل يوم'},
+ {k:'koshk',   name:'كشك',             need:40000,  daily:0.022, risk:0.12, days:25, note:'مكان ثابت وزباين'},
+ {k:'poultry', name:'مشروع دواجن',     need:60000,  daily:0.026, risk:0.18, days:30, note:'دخل أعلى ومخاطرة أعلى'},
+ {k:'laundry', name:'مشروع مغسلة',     need:90000,  daily:0.024, risk:0.15, days:35, note:'شغل مستمر طول السنة'},
+ {k:'cafe',    name:'كافيه صغير',      need:150000, daily:0.028, risk:0.20, days:45, note:'رأس مال كبير وعائد كبير'}
+];
+
+
 (function(){
 'use strict';
 
@@ -1715,7 +1781,7 @@ function phaseNow(){
 
 /* ---------- الحالة ---------- */
 function assetsValue(){ var t=0; for(var i=0;i<state.assets.length;i++) t+=state.assets[i].value; return t; }
-function wealth(){ var inv=0; if(state && state.inv){ for(var k in state.inv){ if(state.inv.hasOwnProperty(k)) inv += state.inv[k]; } } return state.cash + assetsValue() + inv + (state.bank? state.bank.balance : 0); }
+function wealth(){ var inv=0; if(state && state.inv){ for(var k in state.inv){ if(state.inv.hasOwnProperty(k)) inv += state.inv[k]; } } return state.cash + assetsValue() + inv + (state.bank? state.bank.balance : 0) + marketsValue(); }
 function tierIndex(){
   var w = wealth(), idx=0;
   for(var i=0;i<TIERS.length;i++){ if(w>=TIERS[i].min) idx=i; }
@@ -1791,6 +1857,7 @@ function loadState(){
     if(s.bankrupt===undefined) s.bankrupt=false;
     if(!s.traits) s.traits={risk:50,wisdom:50,rep:50,family:50,greed:50};
     if(!s.decisions) s.decisions={market:3,night:2};
+    mkInit(s);
     return s;
   }catch(e){ return null; }
 }
@@ -1848,8 +1915,8 @@ function originLabel(){
 function newState(ageId, jobObj, name, origin){
   var a = AGES[ageId] || AGES.young;
   var cap = Math.max(100, Math.round(jobObj.capital * a.mulCap));
-  return {
-    v:5, age:ageId, job:jobObj,
+  var st = {
+    v:6, age:ageId, job:jobObj,
     seed: (function(){ var m=/[?&]seed=(\d+)/.exec(location.search); return m?parseInt(m[1],10):Math.floor(Math.random()*2000000000); })(),
     genN:0, name:(name||'محمد'), cash:cap, daysPlayed:0,
     traits:{risk:50, wisdom:50, rep:50, family:50, greed:50},
@@ -1863,10 +1930,13 @@ function newState(ageId, jobObj, name, origin){
     position: null,
     invChatDay: null,
     cert: {score:0, passed:false, attempts:0},
+    realty: [], district: {}, smug: {}, fx: {}, funds: {}, certs: [], projects: [],
     assets:[], family:[], seen:[], debt:0, lastSettle:Date.now(), bankrupt:false, day:todayKey(), lastSeen:Date.now(),
     decisions:{market:a.market, night:a.night},
     current:null, result:null, log:[]
   };
+  mkInit(st);
+  return st;
 }
 
 /* ---------- التسوية الزمنية ---------- */
@@ -1929,6 +1999,8 @@ function settle(){
       if(nv!==v) lines.push(def.name+': '+(nv>v?'+':'')+fmt(nv-v)+' ج.م');
     }
   }
+  settleMarkets(days, lines);
+
   var emp = totalEmployees();
   var salaries = Math.round(emp*EMP_SALARY*days);
   if(salaries){ state.cash -= salaries; lines.push('رواتب الموظفين ('+emp+'): -'+fmt(salaries)+' ج.م'); }
@@ -2635,7 +2707,7 @@ function renderStart(){
     html += '<button class="age-card" onclick="__gender(\'girl\')"><div class="age-emoji">👧</div>'
           + '<div class="age-name">بنت</div><div class="age-desc">هتتولد بشخصية جديدة: اسم وعمر وعيلة، والباقي بيتولد لوحده.</div></button>';
     html += '</div>';
-    html += '<div class="foot">نسخة 1 · اتعملت مخصوص ليك</div>';
+    html += '<div class="foot">نسخة 3 · اتعملت مخصوص ليك</div>';
     app.innerHTML = html;
     return;
   }
@@ -2661,7 +2733,7 @@ function renderStart(){
         + '(نجار، مدرس رياضيات، سواق توك توك، صيدلي…). هنصنّفها ونبني عليها رأس المال والدخل والمواقف.</div>';
   html += '<input id="customJob" class="inp" placeholder="اكتب وظيفتك هنا" maxlength="40">';
   html += '<button class="btn" style="margin-top:10px" onclick="__customJob()">اعمل وظيفتي</button></div>';
-  html += '<div class="foot">نسخة 1 · اتعملت مخصوص ليك</div>';
+  html += '<div class="foot">نسخة 3 · اتعملت مخصوص ليك</div>';
   app.innerHTML = html;
 }
 function jobCardHtml(name, emoji, info, action){
@@ -2725,7 +2797,8 @@ function tabsHtml(){
        + '<button class="tab'+(ui.tab==='origin'?' on':'')+'" onclick="__tab(\'origin\')">أهلي</button>'
        + '<button class="tab'+(ui.tab==='skills'?' on':'')+'" onclick="__tab(\'skills\')">مهارات</button>'
        + '<button class="tab'+(ui.tab==='bank'?' on':'')+'" onclick="__tab(\'bank\')">بنك</button>'
-       + '<button class="tab'+(ui.tab==='family'?' on':'')+'" onclick="__tab(\'family\')">عيلتي</button></div>';
+       + '<button class="tab'+(ui.tab==='family'?' on':'')+'" onclick="__tab(\'family\')">عيلتي</button>'
+       + '<button class="tab'+(ui.tab==='markets'?' on':'')+'" onclick="__tab(\'markets\')">أسواق</button></div>';
 }
 function traitsHtml(){
   var t = state.traits;
@@ -2817,6 +2890,13 @@ function portfolioHtml(){
   html += '<div class="kv"><span>مصاريف تشغيل الأصول</span><b dir="ltr">'+fmt(assetCostTotal())+' ج.م</b></div>';
   if(totalEmployees()) html += '<div class="kv"><span>رواتب الموظفين اليومية</span><b dir="ltr">'
         + fmt(totalEmployees()*EMP_SALARY)+' ج.م</b></div>';
+  if(state.realty.length) html += '<div class="kv"><span>عقاراتك (قيمة سوقية)</span><b dir="ltr">'+fmt(realtyValue())+' ج.م</b></div>';
+  if(state.realty.length) html += '<div class="kv"><span>إيجار العقارات اليومي</span><b dir="ltr">'+fmt(realtyRent())+' ج.م</b></div>';
+  if(smugValue()) html += '<div class="kv"><span>بضاعة السوق السوداء</span><b dir="ltr">'+fmt(smugValue())+' ج.م</b></div>';
+  if(fxValue()) html += '<div class="kv"><span>عملات ودهب</span><b dir="ltr">'+fmt(fxValue())+' ج.م</b></div>';
+  if(fundsValue()) html += '<div class="kv"><span>صناديق استثمار</span><b dir="ltr">'+fmt(fundsValue())+' ج.م</b></div>';
+  if(certsValue()) html += '<div class="kv"><span>شهادات</span><b dir="ltr">'+fmt(certsValue())+' ج.م</b></div>';
+  if(projectsValue()) html += '<div class="kv"><span>مشاريع صغيرة</span><b dir="ltr">'+fmt(projectsValue())+' ج.م</b></div>';
   if(state.assets.length){
     for(var i=0;i<state.assets.length;i++){
       var as=state.assets[i];
@@ -3028,6 +3108,497 @@ function familyHtml(){
         + 'ومن 18 سنة مساعدتهم بتكبر. كل فرد في العيلة عليه مصروف شهري.</div></div>';
   return html;
 }
+/* ==================== 3.0: الأسواق ====================
+   6) عقارات  7) سوق سوداء  8) عملات ودهب  9) استثمارات أوسع
+   ====================================================== */
+function mkDef(arr, k){
+  for(var i=0;i<arr.length;i++){ if(arr[i].k===k) return arr[i]; }
+  return null;
+}
+function mkInit(s){
+  if(!s.realty) s.realty=[];
+  if(!s.district){
+    s.district={};
+    for(var i=0;i<DISTRICTS.length;i++) s.district[DISTRICTS[i].k]={idx:100, prev:100};
+  }
+  for(var d=0;d<DISTRICTS.length;d++){
+    if(!s.district[DISTRICTS[d].k]) s.district[DISTRICTS[d].k]={idx:100,prev:100};
+  }
+  if(!s.smug) s.smug={};
+  if(!s.smug.qty) s.smug.qty={};
+  if(!s.smug.price) s.smug.price={};
+  for(var j=0;j<SMUG.length;j++){
+    var g=SMUG[j].k;
+    if(s.smug.price[g]===undefined) s.smug.price[g]=SMUG[j].base;
+    if(s.smug.qty[g]===undefined) s.smug.qty[g]=0;
+  }
+  if(!s.fx) s.fx={};
+  if(!s.fx.price) s.fx.price={};
+  if(!s.fx.qty) s.fx.qty={};
+  for(var f=0;f<FX_DEFS.length;f++){
+    var c=FX_DEFS[f].k;
+    if(s.fx.price[c]===undefined) s.fx.price[c]=FX_DEFS[f].base;
+    if(s.fx.qty[c]===undefined) s.fx.qty[c]=0;
+  }
+  if(!s.funds) s.funds={};
+  if(!s.certs) s.certs=[];
+  if(!s.projects) s.projects=[];
+  return s;
+}
+
+/* ---------- قيم الأسواق ---------- */
+function districtIdx(k){
+  var d=state.district[k];
+  return d ? d.idx : 100;
+}
+function propValue(p){
+  var ty=mkDef(REALTY_TYPES,p.k), ds=mkDef(DISTRICTS,p.d);
+  if(!ty||!ds) return 0;
+  return Math.round(ty.base*ds.mult*districtIdx(p.d)/100);
+}
+function realtyValue(){
+  var t=0;
+  for(var i=0;i<state.realty.length;i++) t+=propValue(state.realty[i]);
+  return t;
+}
+function realtyRent(){
+  var t=0;
+  for(var i=0;i<state.realty.length;i++){
+    var p=state.realty[i]; if(!p.rented) continue;
+    var ty=mkDef(REALTY_TYPES,p.k), ds=mkDef(DISTRICTS,p.d);
+    if(ty&&ds) t += propValue(p)*ty.rentRate*ds.rent;
+  }
+  return Math.round(t);
+}
+function smugValue(){
+  var t=0;
+  for(var j=0;j<SMUG.length;j++){
+    var g=SMUG[j].k;
+    t += (state.smug.qty[g]||0)*state.smug.price[g];
+  }
+  return Math.round(t);
+}
+function fxValue(){
+  var t=0;
+  for(var f=0;f<FX_DEFS.length;f++){
+    var c=FX_DEFS[f].k;
+    t += (state.fx.qty[c]||0)*state.fx.price[c];
+  }
+  return Math.round(t);
+}
+function fundsValue(){
+  var t=0;
+  for(var i=0;i<FUNDS.length;i++) t += (state.funds[FUNDS[i].k]||0);
+  return Math.round(t);
+}
+function certsValue(){
+  var t=0;
+  for(var i=0;i<state.certs.length;i++){
+    var c=state.certs[i];
+    t += c.principal*(1+c.rate*c.elapsed);
+  }
+  return Math.round(t);
+}
+function projectsValue(){
+  var t=0;
+  for(var i=0;i<state.projects.length;i++) t += state.projects[i].amount;
+  return Math.round(t);
+}
+function marketsValue(){
+  if(!state || !state.district) return 0;
+  return realtyValue()+smugValue()+fxValue()+fundsValue()+certsValue()+projectsValue();
+}
+
+/* ---------- التسوية اليومية للأسواق ---------- */
+function settleMarkets(days, lines){
+  var i, k;
+  /* مناطق العقارات */
+  for(i=0;i<DISTRICTS.length;i++){
+    var dk=DISTRICTS[i].k;
+    var dd=state.district[dk];
+    dd.prev=dd.idx;
+    dd.idx = dd.idx*(1+(Math.random()*2-1)*DISTRICTS[i].vol*Math.sqrt(days));
+    if(dd.idx<50) dd.idx=50;
+    if(dd.idx>340) dd.idx=340;
+  }
+  /* إيجار وصيانة */
+  var rent=0, keep=0;
+  for(i=0;i<state.realty.length;i++){
+    var p=state.realty[i];
+    var ty=mkDef(REALTY_TYPES,p.k), ds=mkDef(DISTRICTS,p.d);
+    if(!ty||!ds) continue;
+    if(p.rented) rent += propValue(p)*ty.rentRate*ds.rent*days;
+    keep += propValue(p)*REALTY_KEEP_FEE*days;
+  }
+  rent=Math.round(rent); keep=Math.round(keep);
+  if(rent){ state.cash+=rent; lines.push('إيجار عقاراتك: +'+fmt(rent)+' ج.م'); }
+  if(keep){ state.cash-=keep; lines.push('صيانة العقارات: -'+fmt(keep)+' ج.م'); }
+
+  /* أسعار السوق السوداء */
+  for(i=0;i<SMUG.length;i++){
+    k=SMUG[i].k;
+    var np=state.smug.price[k]*(1+(Math.random()*2-1)*SMUG[i].vol*Math.sqrt(days));
+    if(np<SMUG[i].base*0.45) np=SMUG[i].base*0.45;
+    if(np>SMUG[i].base*3.2) np=SMUG[i].base*3.2;
+    state.smug.price[k]=np;
+    var q=state.smug.qty[k]||0;
+    if(q>0 && Math.random() < SMUG[i].risk*0.05*days){
+      state.smug.qty[k]=0;
+      state.traits.rep=Math.max(0,state.traits.rep-3);
+      lines.push('رقابة صادرت '+SMUG[i].name+' منك. سمعتك اتأثرت.');
+    }
+  }
+
+  /* العملات والدهب: الدولار يقود */
+  var dMove=(Math.random()*2-1)*0.012*Math.sqrt(days);
+  for(i=0;i<FX_DEFS.length;i++){
+    k=FX_DEFS[i].k;
+    var pv=state.fx.price[k]*(1+FX_DEFS[i].corr*dMove+(Math.random()*2-1)*FX_DEFS[i].vol*0.5*Math.sqrt(days));
+    if(pv<FX_DEFS[i].base*0.4) pv=FX_DEFS[i].base*0.4;
+    if(pv>FX_DEFS[i].base*3.5) pv=FX_DEFS[i].base*3.5;
+    state.fx.price[k]=pv;
+  }
+
+  /* صناديق */
+  for(i=0;i<FUNDS.length;i++){
+    k=FUNDS[i].k;
+    var fv=state.funds[k]||0;
+    if(fv<=0) continue;
+    var nf=fv*(1+FUNDS[i].yield*days+(Math.random()*2-1)*FUNDS[i].vol*Math.sqrt(days));
+    if(nf<0) nf=0;
+    state.funds[k]=Math.round(nf);
+    if(Math.round(nf)!==fv) lines.push(FUNDS[i].name+': '+(nf>fv?'+':'')+fmt(nf-fv)+' ج.م');
+  }
+
+  /* شهادات: استحقاق تلقائي */
+  for(i=state.certs.length-1;i>=0;i--){
+    var c=state.certs[i];
+    c.elapsed+=days;
+    if(c.elapsed>=c.term){
+      var payout=Math.round(c.principal*(1+c.rate*c.term));
+      state.cash+=payout;
+      var ct=mkDef(CERT_TYPES,c.k);
+      lines.push((ct?ct.name:'شهادة')+' استحقت: +'+fmt(payout)+' ج.م');
+      state.certs.splice(i,1);
+    }
+  }
+
+  /* مشاريع صغيرة */
+  for(i=state.projects.length-1;i>=0;i--){
+    var pr=state.projects[i];
+    var gain=Math.round(pr.amount*pr.daily*days);
+    if(gain){ state.cash+=gain; }
+    pr.daysLeft-=days;
+    if(pr.daysLeft<=0){
+      if(Math.random()<pr.risk){
+        var back=Math.round(pr.amount*0.55);
+        state.cash+=back;
+        lines.push('مشروع '+pr.name+' فشل، رجعلك '+fmt(back)+' ج.م من '+fmt(pr.amount)+'.');
+      } else {
+        state.cash+=pr.amount;
+        lines.push('مشروع '+pr.name+' نجح ورجع رأس المال '+fmt(pr.amount)+' ج.م.');
+      }
+      state.projects.splice(i,1);
+    }
+  }
+}
+
+/* ---------- أفعال العقارات ---------- */
+function rtyBuy(dk, tk){
+  var ty=mkDef(REALTY_TYPES,tk), ds=mkDef(DISTRICTS,dk);
+  if(!ty||!ds) return;
+  var price=Math.round(ty.base*ds.mult*districtIdx(dk)/100);
+  if(!payAmount(price,'شراء '+ty.name+' في '+ds.name)){
+    alert('الكاش والحساب مش كفاية. السعر '+fmt(price)+' ج.م.'); return;
+  }
+  state.realty.push({k:tk, d:dk, paid:price, rented:true});
+  addLog('اشتريت '+ty.name+' في '+ds.name+' بـ '+fmt(price)+' ج.م.');
+  saveState(); render();
+}
+function rtyRent(i){
+  var p=state.realty[i]; if(!p) return;
+  p.rented=!p.rented;
+  addLog(p.rented? 'عقار اتأجر تاني.' : 'عقار وقفت إيجاره (مصاريف صيانة بس).');
+  saveState(); render();
+}
+function rtySell(i){
+  var p=state.realty[i]; if(!p) return;
+  var v=Math.round(propValue(p)*(1-REALTY_SELL_FEE));
+  if(!confirm('هتبيع العقار بـ '+fmt(v)+' ج.م (بعد عمولة 8%)؟')) return;
+  state.cash+=v;
+  state.realty.splice(i,1);
+  addLog('بعت عقار بـ '+fmt(v)+' ج.م.');
+  saveState(); render();
+}
+
+/* ---------- أفعال السوق السوداء ---------- */
+function smugRisk(k){
+  var g=mkDef(SMUG,k); if(!g) return 0;
+  var adj=g.risk*(1+fameTier()*0.05-(state.skills.negotiate||0)*0.012);
+  if(adj<0.05) adj=0.05;
+  if(adj>0.85) adj=0.85;
+  return adj;
+}
+function smugBuy(k){
+  var g=mkDef(SMUG,k); if(!g) return;
+  var price=Math.round(state.smug.price[k]*(1+SMUG_BUY_PREMIUM));
+  if(!payAmount(price,'بضاعة '+g.name)){ alert('مش كفاية. سعر القطعة '+fmt(price)+' ج.م.'); return; }
+  state.smug.qty[k]=(state.smug.qty[k]||0)+1;
+  addLog('اشتريت قطعة '+g.name+' بـ '+fmt(price)+' ج.م من السوق السوداء.');
+  saveState(); render();
+}
+function smugSell(k){
+  var g=mkDef(SMUG,k); if(!g) return;
+  var q=state.smug.qty[k]||0;
+  if(q<=0){ alert('مفيش بضاعة من النوع ده.'); return; }
+  var val=Math.round(q*state.smug.price[k]);
+  if(!confirm('هتبيع '+q+' × '+g.name+' بقيمة '+fmt(val)+' ج.م؟ المخاطرة '+Math.round(smugRisk(k)*100)+'%.')) return;
+  var roll=Math.random(), risk=smugRisk(k);
+  if(roll < risk*0.5){
+    var fine=Math.round(val*0.25);
+    var paid=Math.min(state.cash, fine);
+    state.cash-=paid;
+    state.smug.qty[k]=Math.max(0,Math.floor(q*0.7));
+    state.traits.rep=Math.max(0,state.traits.rep-2);
+    addLog('رقابة على '+g.name+': غرامة '+fmt(fine)+' ج.م وصادرت جزء من البضاعة.');
+    alert('رقابة!\nدفعت غرامة '+fmt(fine)+' ج.م وصادرت جزء من البضاعة.\nسمعتك اتأثرت.');
+  } else if(roll < risk){
+    state.smug.qty[k]=0;
+    state.traits.rep=Math.max(0,state.traits.rep-4);
+    addLog('مصادرة كاملة لـ '+g.name+'. سمعة نزلت.');
+    alert('مصادرة!\nالبضاعة كلها اتصادرت وسمعتك اتأثرت.');
+  } else {
+    state.cash+=val;
+    state.smug.qty[k]=0;
+    addLog('بعت '+q+' × '+g.name+' بـ '+fmt(val)+' ج.م من غير مشاكل.');
+    alert('تم البيع بـ '+fmt(val)+' ج.م.');
+  }
+  saveState(); render();
+}
+
+/* ---------- أفعال العملات ---------- */
+function fxBuy(k, pct){
+  var d=mkDef(FX_DEFS,k); if(!d) return;
+  var amount=Math.round(state.cash*pct);
+  if(amount<200){ alert('المبلغ صغير جدًا (أقل من 200 ج.م).'); return; }
+  if(!payAmount(amount,'شراء '+d.name)){ alert('الكاش والحساب مش كفاية.'); return; }
+  var unitPrice=state.fx.price[k]*(1+d.spread);
+  state.fx.qty[k]=(state.fx.qty[k]||0)+amount/unitPrice;
+  addLog('اشتريت '+d.name+' بـ '+fmt(amount)+' ج.م.');
+  saveState(); render();
+}
+function fxSell(k){
+  var d=mkDef(FX_DEFS,k); if(!d) return;
+  var q=state.fx.qty[k]||0;
+  if(q<=0){ alert('مفيش حيازة من '+d.name+'.'); return; }
+  var val=Math.round(q*state.fx.price[k]*(1-d.spread));
+  if(!confirm('هتبيع كل '+d.name+' بـ '+fmt(val)+' ج.م؟')) return;
+  state.cash+=val;
+  state.fx.qty[k]=0;
+  addLog('بعت '+d.name+' بـ '+fmt(val)+' ج.م.');
+  saveState(); render();
+}
+
+/* ---------- أفعال الصناديق والشهادات ---------- */
+function fundBuy(k, pct){
+  var f=mkDef(FUNDS,k); if(!f) return;
+  if(wealth()<f.min){ alert(f.name+' يفتح عند ثروة '+fmt(f.min)+' ج.م.'); return; }
+  var amount=Math.round(state.cash*pct);
+  if(amount<500){ alert('المبلغ صغير جدًا.'); return; }
+  if(!payAmount(amount,'استثمار في '+f.name)){ alert('الكاش والحساب مش كفاية.'); return; }
+  state.funds[k]=(state.funds[k]||0)+amount;
+  addLog('حطيت '+fmt(amount)+' ج.م في '+f.name+'.');
+  saveState(); render();
+}
+function fundSell(k){
+  var f=mkDef(FUNDS,k); if(!f) return;
+  var v=state.funds[k]||0;
+  if(v<=0){ alert('مفيش حصة في '+f.name+'.'); return; }
+  if(!confirm('هتبيع حصتك في '+f.name+' بـ '+fmt(v)+' ج.م؟')) return;
+  state.cash+=v; state.funds[k]=0;
+  addLog('بعت حصتي في '+f.name+' بـ '+fmt(v)+' ج.م.');
+  saveState(); render();
+}
+function certBuy(k, pct){
+  var c=mkDef(CERT_TYPES,k); if(!c) return;
+  var amount=Math.round(state.cash*pct);
+  if(amount<1000){ alert('أقل مبلغ للشهادة 1,000 ج.م.'); return; }
+  if(!payAmount(amount,'شهادة')){ alert('الكاش والحساب مش كفاية.'); return; }
+  state.certs.push({k:k, principal:amount, rate:c.rate, term:c.term, elapsed:0});
+  addLog('اشتريت '+c.name+' بـ '+fmt(amount)+' ج.م (عائد '+Math.round(c.rate*1000)/10+'% يومي).');
+  saveState(); render();
+}
+function certBreak(i){
+  var c=state.certs[i]; if(!c) return;
+  var ct=mkDef(CERT_TYPES,c.k);
+  var val=Math.round(c.principal*(1-c.rate*c.elapsed)*(1-CERT_BREAK_FEE));
+  if(!confirm('كسر الشهادة بدري فيه خصم 10%. هتاخد '+fmt(val)+' ج.م. تمام؟')) return;
+  state.cash+=val;
+  state.certs.splice(i,1);
+  addLog('كسرت شهادة واخدت '+fmt(val)+' ج.م.');
+  saveState(); render();
+}
+
+/* ---------- أفعال المشاريع ---------- */
+function projStart(k, share){
+  var p=mkDef(PROJECTS,k); if(!p) return;
+  var amount=Math.round(p.need*share);
+  if(!payAmount(amount,'مشروع '+p.name)){ alert('محتاج '+fmt(amount)+' ج.م ومش متوفرين.'); return; }
+  state.projects.push({k:k, name:p.name, amount:amount, daily:p.daily, risk:p.risk, daysLeft:p.days, total:p.days});
+  addLog('دخلت في مشروع '+p.name+' بحصة '+fmt(amount)+' ج.م.');
+  saveState(); render();
+}
+
+/* ---------- واجهة الأسواق ---------- */
+function marketsHtml(){
+  var html='';
+  /* عقارات */
+  html += '<div class="panel"><h3>سوق العقارات</h3>';
+  html += '<div class="small muted">أسعار المناطق بتتحرك لوحدها. بتشتري وتأجّر وتبيع، والبيع عليه عمولة 8%.</div>';
+  for(var d=0;d<DISTRICTS.length;d++){
+    var ds=DISTRICTS[d], dd=state.district[ds.k];
+    var up=dd.idx>=dd.prev, diff=Math.round((dd.idx-dd.prev)*10)/10;
+    html += '<div style="margin-top:12px"><div class="asset-name">'+esc(ds.name)
+          + ' <span class="small" style="color:'+(up?'#9bff9b':'#ff9b9b')+'">مؤشر '
+          + Math.round(dd.idx)+' ('+(up?'+':'')+diff+')</span></div>';
+    for(var t=0;t<REALTY_TYPES.length;t++){
+      var ty=REALTY_TYPES[t];
+      var price=Math.round(ty.base*ds.mult*dd.idx/100);
+      var rent=Math.round(price*ty.rentRate*ds.rent);
+      html += '<div class="asset"><div><div class="asset-name">'+esc(ty.name)+'</div>'
+            + '<div class="small muted">إيجار '+fmt(rent)+' ج.م/يوم · صيانة '+fmt(Math.round(price*REALTY_KEEP_FEE))+' ج.م/يوم</div></div>'
+            + '<div style="text-align:left"><div class="asset-val" dir="ltr">'+fmt(price)+' ج.م</div>'
+            + '<button class="btn small-btn" onclick="__rtybuy(\''+ds.k+'\',\''+ty.k+'\')">اشتري</button></div></div>';
+    }
+    html += '</div>';
+  }
+  html += '</div>';
+
+  if(state.realty.length){
+    html += '<div class="panel"><h3>عقاراتي ('+state.realty.length+')</h3>';
+    for(var r=0;r<state.realty.length;r++){
+      var p=state.realty[r], pt=mkDef(REALTY_TYPES,p.k), pd=mkDef(DISTRICTS,p.d);
+      var cv=propValue(p);
+      var pl=cv-p.paid;
+      html += '<div class="card" style="padding:12px;margin:10px 0">'
+            + '<div class="card-title" style="font-size:15px">'+esc(pt?pt.name:'عقار')+' · '+esc(pd?pd.name:'')+'</div>'
+            + '<div class="small muted">قيمته دلوقتي: '+fmt(cv)+' ج.م · اشتريته بـ '+fmt(p.paid)+' ج.م '
+            + '(<span style="color:'+(pl>=0?'#9bff9b':'#ff9b9b')+'">'+(pl>=0?'+':'')+fmt(pl)+'</span>)'
+            + ' · '+(p.rented?'متأجر':'فاضي')+'</div>'
+            + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'
+            + '<button class="btn ghost small-btn" onclick="__rtyrent('+r+')">'+(p.rented?'أوقف الإيجار':'أجّر')+'</button>'
+            + '<button class="btn ghost small-btn" onclick="__rtysell('+r+')">بيع ('+fmt(Math.round(cv*(1-REALTY_SELL_FEE)))+')</button>'
+            + '</div></div>';
+    }
+    html += '</div>';
+  }
+
+  /* سوق سوداء */
+  html += '<div class="panel"><h3>السوق السوداء</h3>';
+  html += '<div class="small muted">بضاعة مهرّبة بسعر أعلى. المخاطرة حقيقية: غرامة، مصادرة، أو سمعة تنزل. التفاوض بيقلل المخاطرة، والشهرة بتزوّدها.</div>';
+  for(var s=0;s<SMUG.length;s++){
+    var g=SMUG[s], gp=state.smug.price[g.k], gq=state.smug.qty[g.k]||0;
+    var buyP=Math.round(gp*(1+SMUG_BUY_PREMIUM));
+    html += '<div class="asset"><div><div class="asset-name">'+esc(g.name)+'</div>'
+          + '<div class="small muted">'+esc(g.note)+' · معاك: '+gq+'</div>'
+          + '<div class="small muted">سعر السوق '+fmt(gp)+' · بتشتري بـ '+fmt(buyP)
+          + ' · مخاطرة '+Math.round(smugRisk(g.k)*100)+'%</div></div>'
+          + '<div style="text-align:left">'
+          + '<button class="btn small-btn" onclick="__smugbuy(\''+g.k+'\')">اشتري</button>'
+          + (gq>0?'<button class="btn ghost small-btn" style="margin-top:6px" onclick="__smugsell(\''+g.k+'\')">بيع الكل</button>':'')
+          + '</div></div>';
+  }
+  html += '</div>';
+
+  /* عملات */
+  html += '<div class="panel"><h3>سوق العملات والدهب</h3>';
+  html += '<div class="small muted">الدولار بيقود السوق: لما يطلع الدهب بيطلع معاه، واليورو بيتحرك معاهم بنص الحركة. هامش شراء/بيع 1.5–2%.</div>';
+  for(var f=0;f<FX_DEFS.length;f++){
+    var fx=FX_DEFS[f], fp=state.fx.price[fx.k], fq=state.fx.qty[fx.k]||0;
+    var chg=Math.round((fp/fx.base-1)*1000)/10;
+    html += '<div class="asset"><div><div class="asset-name">'+esc(fx.name)+'</div>'
+          + '<div class="small muted">السعر: <b dir="ltr">'+fmt(fp)+'</b> ج.م · تغيّر عن الأصل '
+          + '<span style="color:'+(chg>=0?'#9bff9b':'#ff9b9b')+'">'+(chg>=0?'+':'')+chg+'%</span></div>'
+          + '<div class="small muted">معاك: '+(fq>0? Math.round(fq*1000)/1000+' '+fx.unit+' ≈ '+fmt(fq*fp)+' ج.م' : 'لا شيء')+'</div></div>'
+          + '<div style="text-align:left;min-width:120px">'
+          + '<button class="btn ghost small-btn" onclick="__fxbuy(\''+fx.k+'\',0.1)">اشتري 10%</button>'
+          + '<button class="btn ghost small-btn" style="margin-top:6px" onclick="__fxbuy(\''+fx.k+'\',0.25)">25%</button>'
+          + (fq>0?'<button class="btn small-btn" style="margin-top:6px" onclick="__fxsell(\''+fx.k+'\')">بيع الكل</button>':'')
+          + '</div></div>';
+  }
+  html += '</div>';
+
+  /* استثمارات أوسع */
+  html += '<div class="panel"><h3>صناديق استثمار</h3>';
+  for(var u=0;u<FUNDS.length;u++){
+    var fd=FUNDS[u], fval=state.funds[fd.k]||0, lock=wealth()<fd.min;
+    html += '<div class="asset"><div><div class="asset-name">'+esc(fd.name)+'</div>'
+          + '<div class="small muted">'+esc(fd.note)+' · عائد يومي ~'+(Math.round(fd.yield*1000)/10)+'%</div></div>'
+          + '<div style="text-align:left"><div class="asset-val" dir="ltr">'+(lock?'—':fmt(fval)+' ج.م')+'</div>'
+          + (lock?'<span class="badge dark">يفتح عند '+fmt(fd.min)+'</span>':'')
+          + '</div></div>';
+    if(!lock){
+      html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px">'
+            + '<button class="btn ghost small-btn" onclick="__fundbuy(\''+fd.k+'\',0.1)">10% من الكاش</button>'
+            + '<button class="btn ghost small-btn" onclick="__fundbuy(\''+fd.k+'\',0.25)">25%</button>'
+            + (fval>0?'<button class="btn small-btn" onclick="__fundsell(\''+fd.k+'\')">بيع الكل</button>':'')
+            + '</div>';
+    }
+  }
+  html += '</div>';
+
+  html += '<div class="panel"><h3>شهادات بعوائد مختلفة</h3>';
+  html += '<div class="small muted">الشهادة بتحبس فلوسك لمدة وبتديك عائد يومي ثابت. الكسر بدري عليه خصم 10%.</div>';
+  for(var c2=0;c2<CERT_TYPES.length;c2++){
+    var ct=CERT_TYPES[c2];
+    html += '<div class="asset"><div><div class="asset-name">'+esc(ct.name)+'</div>'
+          + '<div class="small muted">عائد '+(Math.round(ct.rate*1000)/10)+'% يومي · إجمالي '
+          + Math.round(ct.rate*ct.term*100)+'% في '+ct.term+' يوم</div></div>'
+          + '<div style="text-align:left">'
+          + '<button class="btn ghost small-btn" onclick="__certbuy(\''+ct.k+'\',0.1)">10%</button>'
+          + '<button class="btn ghost small-btn" style="margin-top:6px" onclick="__certbuy(\''+ct.k+'\',0.25)">25%</button>'
+          + '</div></div>';
+  }
+  if(state.certs.length){
+    html += '<div style="margin-top:10px"><div class="asset-name">شهاداتي</div>';
+    for(var c3=0;c3<state.certs.length;c3++){
+      var cc=state.certs[c3], cct=mkDef(CERT_TYPES,cc.k);
+      var cur=Math.round(cc.principal*(1+cc.rate*cc.elapsed));
+      html += '<div class="kv"><span>'+esc(cct?cct.name:'')+' · فاضل '+Math.max(0,Math.round(cc.term-cc.elapsed))+' يوم</span>'
+            + '<b dir="ltr">'+fmt(cur)+' ج.م</b></div>'
+            + '<button class="btn ghost small-btn" style="margin-bottom:8px" onclick="__certbreak('+c3+')">كسر الشهادة</button>';
+    }
+    html += '</div>';
+  }
+  html += '</div>';
+
+  html += '<div class="panel"><h3>مشاريع صغيرة تشارك فيها</h3>';
+  html += '<div class="small muted">بتدفع جزء أو كل رأس المال، المشروع بيدخلك كل يوم، وفي الآخر بيرجع رأس المال أو يفشل ويرجع 55%.</div>';
+  for(var pj=0;pj<PROJECTS.length;pj++){
+    var pj2=PROJECTS[pj];
+    html += '<div class="asset"><div><div class="asset-name">'+esc(pj2.name)+'</div>'
+          + '<div class="small muted">'+esc(pj2.note)+' · محتاج '+fmt(pj2.need)+' ج.م · '
+          + 'عائد '+(Math.round(pj2.daily*1000)/10)+'%/يوم · مدة '+pj2.days+' يوم · خطر فشل '
+          + Math.round(pj2.risk*100)+'%</div></div></div>'
+          + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px">'
+          + '<button class="btn ghost small-btn" onclick="__projstart(\''+pj2.k+'\',0.25)">حصة 25% ('+fmt(Math.round(pj2.need*0.25))+')</button>'
+          + '<button class="btn ghost small-btn" onclick="__projstart(\''+pj2.k+'\',0.5)">50% ('+fmt(Math.round(pj2.need*0.5))+')</button>'
+          + '<button class="btn small-btn" onclick="__projstart(\''+pj2.k+'\',1)">كل المشروع ('+fmt(pj2.need)+')</button>'
+          + '</div>';
+  }
+  if(state.projects.length){
+    html += '<div style="margin-top:10px"><div class="asset-name">مشاريعي الشغالة</div>';
+    for(var pi=0;pi<state.projects.length;pi++){
+      var pp=state.projects[pi];
+      html += '<div class="kv"><span>'+esc(pp.name)+' · فاضل '+Math.max(0,Math.round(pp.daysLeft))+' يوم</span>'
+            + '<b dir="ltr">'+fmt(pp.amount)+' ج.م</b></div>';
+    }
+    html += '</div>';
+  }
+  html += '</div>';
+  return html;
+}
+
 function renderGame(){
   if(state.bankrupt){
     app.innerHTML = '<div class="card result-lose"><div class="card-title">إفلاس</div>'
@@ -3047,6 +3618,8 @@ function renderGame(){
     html += skillsHtml();
   } else if(ui.tab==='bank'){
     html += bankHtml();
+  } else if(ui.tab==='markets'){
+    html += marketsHtml();
   } else {
     if(state.result) html += resultHtml();
     else if(state.current && state.current.card) html += cardHtml(state.current.card);
@@ -3056,7 +3629,7 @@ function renderGame(){
     html += logHtml();
   }
   html += '<button class="btn ghost" onclick="__restart()">ابدأ من الأول (يمسح التقدم)</button>';
-  html += '<div class="foot">تقدمك محفوظ على جهازك · نسخة 1</div>';
+  html += '<div class="foot">تقدمك محفوظ على جهازك · نسخة 3</div>';
   app.innerHTML = html;
   if(absenceLines.length) showAbsence();
 }
@@ -3177,6 +3750,18 @@ window.__exam2=takeExam;
 window.__city=moveCity;
 window.__withdraw=bankWithdraw;
 window.__invbuy=invBuy;
+window.__rtybuy=rtyBuy;
+window.__rtyrent=rtyRent;
+window.__rtysell=rtySell;
+window.__smugbuy=smugBuy;
+window.__smugsell=smugSell;
+window.__fxbuy=fxBuy;
+window.__fxsell=fxSell;
+window.__fundbuy=fundBuy;
+window.__fundsell=fundSell;
+window.__certbuy=certBuy;
+window.__certbreak=certBreak;
+window.__projstart=projStart;
 window.__invsell=invSell;
 window.__stake=buyStake;
 window.__own=buyCompany;
