@@ -1888,6 +1888,19 @@ var MEGA = [
 ];
 
 
+/* ====================== 3.5: درجات عقود الفريق ====================== */
+var GRADES = [
+ {k:'F',   fee:2000,    salary:150,   prod:260,    needRep:0},
+ {k:'D',   fee:6000,    salary:400,   prod:700,    needRep:25},
+ {k:'C',   fee:15000,   salary:900,   prod:1700,   needRep:35},
+ {k:'B',   fee:40000,   salary:2200,  prod:4500,   needRep:45},
+ {k:'A',   fee:100000,  salary:5000,  prod:11000,  needRep:55},
+ {k:'S',   fee:250000,  salary:11000, prod:26000,  needRep:65},
+ {k:'SS',  fee:600000,  salary:25000, prod:62000,  needRep:75},
+ {k:'SSS', fee:1500000, salary:60000, prod:160000, needRep:85}
+];
+
+
 (function(){
 'use strict';
 
@@ -2115,6 +2128,7 @@ function newState(ageId, jobObj, name, origin){
     cert: {score:0, passed:false, attempts:0},
     realty: [], district: {}, smug: {}, fx: {}, funds: {}, certs: [], projects: [],
     positions: [], connections: [], mega: [], results: [],
+    team: [], company: {name:'مكتب صغير', level:1, manager:null, rep:50, log:[]}, candidates: [],
     assets:[], family:[], seen:[], debt:0, lastSettle:Date.now(), bankrupt:false, day:todayKey(), lastSeen:Date.now(),
     decisions:{market:DAY_DECISIONS, night:NIGHT_DECISIONS},
     current:null, result:null, log:[]
@@ -2226,6 +2240,7 @@ function settle(forcedDays, quiet){
     }
   }
   settleMarkets(days, lines);
+  teamDaily(days, lines);
   var infInc = influenceIncome()*days, infCost = influenceCost()*days;
   if(infInc){ state.cash += Math.round(infInc); lines.push('دخل المناصب والأصول الضخمة: +'+fmt(infInc)+' ج.م'); }
   if(infCost){ state.cash -= Math.round(infCost); lines.push('مصاريف الأصول الضخمة: -'+fmt(infCost)+' ج.م'); }
@@ -3293,7 +3308,8 @@ function tabsHtml(){
        + '<button class="tab'+(ui.tab==='bank'?' on':'')+'" onclick="__tab(\'bank\')">بنك</button>'
        + '<button class="tab'+(ui.tab==='family'?' on':'')+'" onclick="__tab(\'family\')">عيلتي</button>'
        + '<button class="tab'+(ui.tab==='markets'?' on':'')+'" onclick="__tab(\'markets\')">أسواق</button>'
-       + '<button class="tab'+(ui.tab==='influence'?' on':'')+'" onclick="__tab(\'influence\')">النفوذ</button></div>';
+       + '<button class="tab'+(ui.tab==='influence'?' on':'')+'" onclick="__tab(\'influence\')">النفوذ</button>'
+       + '<button class="tab'+(ui.tab==='team'?' on':'')+'" onclick="__tab(\'team\')">الفريق</button></div>';
 }
 function traitsHtml(){
   var t = state.traits;
@@ -3686,6 +3702,9 @@ function mkInit(s){
   if(!s.connections) s.connections=[];
   if(!s.mega) s.mega=[];
   if(!s.results) s.results=[];
+  if(!s.team) s.team=[];
+  if(!s.company) s.company={name:'مكتب صغير', level:1, manager:null, rep:50, log:[]};
+  if(!s.candidates) s.candidates=[];
   return s;
 }
 
@@ -3995,6 +4014,140 @@ function projStart(k, share){
 }
 
 /* ---------- واجهة الأسواق ---------- */
+/* ---------- 3.5: فريق العمل والشركة ---------- */
+function gradeIdx(k){ for(var i=0;i<GRADES.length;i++){ if(GRADES[i].k===k) return i; } return 0; }
+function gradeOf(k){ for(var i=0;i<GRADES.length;i++){ if(GRADES[i].k===k) return GRADES[i]; } return GRADES[0]; }
+function managerFactor(){
+  var m = state.company && state.company.manager;
+  if(!m) return 0.7;
+  var idx = gradeIdx(m.grade);
+  return 0.75 + idx*0.12;
+}
+function teamProd(){
+  var t=0, i;
+  for(i=0;i<state.team.length;i++){
+    var m=state.team[i];
+    if(m.status==='quit') continue;
+    var eff = m.status==='warning' ? 0.5 : 1;
+    t += m.prod*eff;
+  }
+  return Math.round(t*managerFactor()*(1+(state.company.level-1)*0.15));
+}
+function teamSalary(){
+  var t=0, i;
+  for(i=0;i<state.team.length;i++){ if(state.team[i].status!=='quit') t += state.team[i].salary; }
+  if(state.company.manager) t += gradeOf(state.company.manager.grade).salary;
+  return Math.round(t);
+}
+function genCandidates(){
+  var out=[], pool=[], i;
+  var minIdx = Math.max(0, 1 - Math.floor((state.traits.rep||50)/25));
+  for(i=minIdx;i<GRADES.length;i++) pool.push(GRADES[i].k);
+  for(i=0;i<3;i++){
+    var g = pool[Math.floor(Math.random()*pool.length)];
+    out.push({name:pick(MALE_NAMES)+' '+pick(['عبد الله','فتحي','السيد','كمال','رمضان','شوقي']), grade:g});
+  }
+  state.candidates = out;
+  return out;
+}
+function offerContract(ci, cgrade){
+  if(!state.candidates.length) genCandidates();
+  var cand = state.candidates[ci]; if(!cand) return;
+  var g = gradeOf(cand.grade), c = gradeOf(cgrade);
+  var gi = gradeIdx(cand.grade), cgi = gradeIdx(cgrade);
+  if((state.traits.rep||50) < c.needRep){
+    toast('عرضك مرفوض — عقد '+c.k+' محتاج سمعة '+c.needRep+' وانت عندك '+Math.round(state.traits.rep)+'.');
+    addLog('عرض عقد '+c.k+' على '+cand.name+' اترفض (سمعة قليلة).');
+    return;
+  }
+  if(cgi < gi-1){
+    toast('عرضك مرفوض — '+cand.name+' درجته '+cand.grade+' ومش هيقبل عقد '+c.k+' أقل من درجته بكتير.');
+    addLog('عرض عقد '+c.k+' على '+cand.name+' (درجة '+cand.grade+') اترفض.');
+    return;
+  }
+  if(balance() < c.fee){ payAmount(c.fee,'مقدم عقد'); return; }
+  payAmount(c.fee,'مقدم عقد '+c.k);
+  var eff = cgi >= gi ? 1 : 0.85;
+  state.team.push({name:cand.name, grade:cand.grade, contract:c.k,
+    salary:c.salary, prod:Math.round(g.prod*eff), status:'active'});
+  state.candidates.splice(ci,1);
+  addLog('وظّفت '+cand.name+' (درجة '+cand.grade+') بعقد '+c.k+'.');
+  toast('قبل! '+cand.name+' (درجة '+cand.grade+') اشتغل معاك بعقد '+c.k+'.');
+  saveState(); render();
+}
+function promoteContract(i){
+  var m=state.team[i]; if(!m) return;
+  var ci=gradeIdx(m.contract);
+  if(ci>=GRADES.length-1){ toast('العقد ده أعلى درجة.'); return; }
+  var nx=GRADES[ci+1];
+  var fee=Math.max(0, Math.round((nx.fee - gradeOf(m.contract).fee)*0.5));
+  if(balance() < fee){ payAmount(fee,'ترقية عقد'); return; }
+  payAmount(fee,'ترقية عقد '+nx.k);
+  m.contract=nx.k; m.salary=nx.salary; m.prod=Math.round(gradeOf(m.grade).prod*1.05);
+  m.status='active';
+  addLog('رقّيت عقد '+m.name+' لـ '+nx.k+'.');
+  toast('عقد '+m.name+' بقى '+nx.k);
+  saveState(); render();
+}
+function fireMember(i){
+  var m=state.team[i]; if(!m) return;
+  var sev=m.salary*3;
+  if(balance() < sev){ toast('تسريح '+m.name+' محتاج '+fmt(sev)+' ج.م تعويض — معاك '+fmt(balance())+' والناقص '+fmt(sev-balance())+'.'); return; }
+  payAmount(sev,'تسريح '+m.name);
+  state.team.splice(i,1);
+  addLog('سرّحت '+m.name+' بـ تعويض '+fmt(sev)+' ج.م.');
+  saveState(); render();
+}
+function hireManager(k){
+  var g=gradeOf(k);
+  if(!state.team.length){ toast('عيّن موظف واحد على الأقل قبل ما تجيب مدير.'); return; }
+  if(state.company.manager && gradeIdx(state.company.manager.grade) >= gradeIdx(k)){ toast('المدير الحالي بنفس الدرجة أو أعلى.'); return; }
+  if((state.traits.rep||50) < g.needRep){ toast('مدير درجة '+k+' محتاج سمعة '+g.needRep+' (عندك '+Math.round(state.traits.rep)+').'); return; }
+  var fee = Math.round(g.fee*0.8);
+  if(balance() < fee){ payAmount(fee,'مدير'); return; }
+  payAmount(fee,'تعيين مدير '+k);
+  state.company.manager={name:pick(MALE_NAMES)+' '+pick(['فتحي','شوقي','كمال']), grade:k};
+  addLog('عيّنت مدير تشغيل بدرجة '+k+'.');
+  toast('المدير الجديد درجة '+k+' — كفاءة الشركة '+Math.round(managerFactor()*100)+'%');
+  saveState(); render();
+}
+function upgradeCompany(){
+  var lv=state.company.level||1;
+  if(lv>=5){ toast('الشركة وصلت أقصى مستوى.'); return; }
+  var cost = 15000*Math.pow(2.2, lv-1);
+  if(balance() < cost){ payAmount(cost,'ترقية شركة'); return; }
+  payAmount(cost,'ترقية شركة');
+  state.company.level=lv+1;
+  addLog('رقّيت الشركة للمستوى '+state.company.level+' (إنتاج +15%).');
+  saveState(); render();
+}
+function teamDaily(days, lines){
+  if(!state.team.length && !state.company.manager) return;
+  var inc = Math.round(teamProd()*days);
+  var sal = Math.round(teamSalary()*days);
+  var net = inc - sal;
+  state.cash += net;
+  state.company.rep = Math.max(0, Math.min(100, (state.company.rep||50) + (net>0?1:-2)));
+  state.company.log.unshift({d:state.gday, inc:inc, sal:sal, net:net, mgr:(state.company.manager?state.company.manager.grade:'—')});
+  if(state.company.log.length>6) state.company.log.length=6;
+  lines.push('الفريق: دخل '+fmt(inc)+' − رواتب '+fmt(sal)+' = '+(net>=0?'+':'')+fmt(net)+' ج.م');
+  if(net < 0){
+    var warned=0, quits=0;
+    for(var i=state.team.length-1;i>=0;i--){
+      var m=state.team[i];
+      if(m.status==='active'){ m.status='warning'; warned++; }
+      else if(m.status==='warning'){
+        m.status='quit';
+        state.team.splice(i,1); quits++;
+      }
+    }
+    if(warned) lines.push('إنذار: الفريق مش مغطي رواتبه — الإنتاج قل 50% الشهر الجاي.');
+    if(quits) lines.push(quits+' موظف استقالوا لأن الرواتب اتأخرت.');
+  } else {
+    for(var j=0;j<state.team.length;j++){ if(state.team[j].status==='warning') state.team[j].status='active'; }
+  }
+}
+
 /* ---------- 3.2: النفوذ ---------- */
 function influence(){
   var inf=0, i, d;
@@ -4045,6 +4198,75 @@ function buildMega(k){
   addLog('بنيت '+d.name+' (+'+d.inf+' نفوذ).');
   toast('اتبنى '+d.name);
   saveState(); render();
+}
+function teamHtml(){
+  var c=state.company;
+  var html='<div class="panel"><h3>شركتك: '+esc(c.name)+'</h3>';
+  html += '<div class="kv"><span>مستوى الشركة</span><b dir="ltr">'+c.level+'/5</b></div>';
+  html += '<div class="kv"><span>المدير</span><b>'+(c.manager? esc(c.manager.name)+' ('+c.manager.grade+')':'مفيش مدير — الكفاءة 70%')+'</b></div>';
+  html += '<div class="kv"><span>سمعة الشركة</span><b dir="ltr">'+Math.round(c.rep||50)+'/100</b></div>';
+  html += '<div class="kv"><span>إنتاج الفريق اليومي</span><b dir="ltr">'+fmt(teamProd())+' ج.م</b></div>';
+  html += '<div class="kv"><span>رواتب الفريق اليومية</span><b dir="ltr">'+fmt(teamSalary())+' ج.م</b></div>';
+  html += '<div class="kv"><span>صافي اليوم</span><b dir="ltr">'+fmt(teamProd()-teamSalary())+' ج.م</b></div>';
+  html += '<div class="small muted" style="margin-top:6px">الفريق بيشتغل لوحده كل يوم حتى وانت مش فاتح اللعبة. المدير بيحدد كفاءة الشركة: '+
+          (c.manager? Math.round(managerFactor()*100)+'%':'70%')+'</div>';
+  html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">';
+  html += '<button class="btn small-btn" onclick="__co_up()">ترقية الشركة ('+fmt(15000*Math.pow(2.2,(c.level||1)-1))+')</button>';
+  html += '</div></div>';
+
+  html += '<div class="panel"><h3>مدير تشغيل</h3>';
+  html += '<div class="small muted">المدير بينفّذ قرارات الشركة اليومية لوحده (شراء/صيانة/توظيف/تسعير). كل ما درجته أعلى، الكفاءة والأرباح أعلى.</div>';
+  for(var gi=0;gi<GRADES.length;gi++){
+    var g=GRADES[gi];
+    html += '<div class="asset"><div><div class="asset-name">مدير درجة '+g.k+'</div>'
+          + '<div class="small muted">كفاءة '+Math.round((0.75+gi*0.12)*100)+'% · راتب '+fmt(g.salary)+'/يوم · محتاج سمعة '+g.needRep+'</div></div>'
+          + '<div style="text-align:left"><div class="asset-val" dir="ltr">'+fmt(Math.round(g.fee*0.8))+'</div>'
+          + '<button class="btn small-btn" onclick="__mgr(\''+g.k+'\')">عيّن</button></div></div>';
+  }
+  html += '</div>';
+
+  html += '<div class="panel"><h3>وظّف حد</h3>';
+  if(!state.candidates.length) genCandidates();
+  html += '<div class="small muted">كل مرشح ليه درجة. اعرض عليه عقد — العرض بيترفض لو أقل من درجته أو سمعتك مش كفاية.</div>';
+  for(var ci=0;ci<state.candidates.length;ci++){
+    var cd=state.candidates[ci], gd=gradeOf(cd.grade);
+    html += '<div class="card" style="padding:12px;margin:10px 0">'
+          + '<div class="card-title" style="font-size:15px">'+esc(cd.name)+' · درجة '+cd.grade+'</div>'
+          + '<div class="small muted">إنتاج حتى '+fmt(gd.prod)+' ج.م/يوم · راتب درجة العقد</div>'
+          + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">';
+    for(var og=0;og<GRADES.length;og++){
+      var oc=GRADES[og];
+      html += '<button class="btn ghost small-btn" onclick="__offer('+ci+',\''+oc.k+'\')">عقد '+oc.k+' ('+fmt(oc.fee)+')</button>';
+    }
+    html += '</div></div>';
+  }
+  html += '<button class="btn ghost" onclick="__newcand()">مرشحين جداد</button></div>';
+
+  html += '<div class="panel"><h3>الفريق ('+state.team.length+')</h3>';
+  if(!state.team.length) html += '<div class="small muted">لسه مفيش حد. ابدأ بعقد F صغير ودرجة F.</div>';
+  for(var ti=0;ti<state.team.length;ti++){
+    var m=state.team[ti];
+    html += '<div class="card" style="padding:12px;margin:10px 0">'
+          + '<div class="card-title" style="font-size:15px">'+esc(m.name)+' · درجة '+m.grade+'</div>'
+          + '<div class="small muted">عقد '+m.contract+' · راتب '+fmt(m.salary)+'/يوم · إنتاج '+fmt(m.prod)+'/يوم · '
+          + (m.status==='warning'?'<span style="color:#ff9b9b">إنذار</span>':'شغال')+'</div>'
+          + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'
+          + '<button class="btn ghost small-btn" onclick="__promote('+ti+')">ترقية العقد</button>'
+          + '<button class="btn ghost small-btn" onclick="__firem('+ti+')">تسريح</button>'
+          + '</div></div>';
+  }
+  html += '</div>';
+
+  if(c.log && c.log.length){
+    html += '<div class="panel"><h3>سجل أرباح الفريق</h3>';
+    for(var li=0;li<c.log.length;li++){
+      var r=c.log[li];
+      html += '<div class="kv"><span>يوم '+r.d+' · مدير '+r.mgr+'</span><b dir="ltr">'
+            + 'دخل '+fmt(r.inc)+' / رواتب '+fmt(r.sal)+' / صافي '+(r.net>=0?'+':'')+fmt(r.net)+'</b></div>';
+    }
+    html += '</div>';
+  }
+  return html;
 }
 function influenceHtml(){
   var inf = influence(), open = influenceOpen();
@@ -4283,6 +4505,8 @@ function renderGame(){
     html += marketsHtml();
   } else if(ui.tab==='influence'){
     html += influenceHtml();
+  } else if(ui.tab==='team'){
+    html += teamHtml();
   } else {
     if(state.result) html += resultHtml();
     else if(state.current && state.current.card) html += cardHtml(state.current.card);
@@ -4652,6 +4876,12 @@ window.__vol=setVol;
 window.__pos=buyPosition;
 window.__conn=buyConnection;
 window.__mega=buildMega;
+window.__offer=offerContract;
+window.__promote=promoteContract;
+window.__firem=fireMember;
+window.__mgr=hireManager;
+window.__co_up=upgradeCompany;
+window.__newcand=function(){ genCandidates(); render(); };
 window.__tab=setTab;
 window.__marry=marry;
 window.__kid=haveKid;
