@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b0b0d">
 <title>ثراء — من تاجر لأغنى رجل في العالم</title>
 <style>
@@ -207,6 +207,25 @@ html,body{width:100%;max-width:100%;overflow-x:hidden;background:#08080b}
 }
 @media (min-width:1200px){ .wrap{max-width:1400px} .cols{grid-template-columns:1.55fr 1fr;gap:22px} }
 @media (max-width:599px){ .wrap{padding:10px 12px 36px} #sky{height:150px} .tab{flex:1 1 44%;font-size:14px} }
+
+/* ===== 4.0: إحساس التطبيق ===== */
+*{-webkit-user-select:none;-moz-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input,textarea{-webkit-user-select:text;user-select:text}
+::-webkit-scrollbar{width:0;height:0;display:none}
+body{overscroll-behavior:none}
+#app{transition:opacity .16s ease}
+#app.fade{opacity:.35}
+.bottomnav{position:fixed;left:0;right:0;bottom:0;z-index:55;display:flex;gap:4px;
+  padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:rgba(12,12,16,.96);
+  border-top:1px solid rgba(212,175,55,.25);backdrop-filter:blur(6px)}
+.bn{flex:1 1 0;min-width:0;background:transparent;border:0;color:#a99e86;font-family:inherit;
+  font-size:11.5px;padding:6px 2px;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.bn .bni{font-size:17px;line-height:1}
+.bn.on{color:#f5e2a0;background:rgba(212,175,55,.12)}
+.wrap{padding-bottom:96px}
+.moresheet{position:fixed;left:0;right:0;bottom:64px;z-index:56;background:#14131a;
+  border-top:1px solid rgba(212,175,55,.3);border-radius:16px 16px 0 0;padding:14px}
+.moresheet .btn{width:100%;margin:6px 0}
 </style>
 </head>
 <body>
@@ -3362,6 +3381,37 @@ function headerHtml(){
         + (nxt? esc(nxt.name)+' — فاضل '+fmt(toNext)+' ج.م' : 'وصلت للقمة')+'</span></div></div>';
   return html;
 }
+function navHtml(){
+  var items=[
+    {t:'game', i:'🎲', n:'اللعبة'},
+    {t:'assets', i:'🏠', n:'أصولي'},
+    {t:'markets', i:'💹', n:'أسواق'},
+    {t:'team', i:'👥', n:'الفريق'},
+    {t:'influence', i:'🎖️', n:'النفوذ'},
+    {t:'market', i:'📈', n:'السوق'}
+  ];
+  var html='<div class="bottomnav">';
+  for(var i=0;i<items.length;i++){
+    var it=items[i];
+    html += '<button class="bn'+(ui.tab===it.t?' on':'')+'" onclick="__tab(\''+it.t+'\')">'
+          + '<span class="bni">'+it.i+'</span><span>'+it.n+'</span></button>';
+  }
+  html += '<button class="bn" onclick="__more()"><span class="bni">⋯</span><span>المزيد</span></button>';
+  html += '</div>';
+  return html;
+}
+function moreSheet(){
+  var el=document.getElementById('morebox');
+  if(el){ el.parentNode.removeChild(el); return; }
+  var rest=[{t:'bank',n:'بنك'},{t:'skills',n:'مهارات'},{t:'origin',n:'أهلي'},{t:'family',n:'عيلتي'}];
+  var w=document.createElement('div');
+  w.className='moresheet'; w.id='morebox';
+  var inner='';
+  for(var i=0;i<rest.length;i++) inner += '<button class="btn ghost" onclick="__tab(\''+rest[i].t+'\')">'+rest[i].n+'</button>';
+  inner += '<button class="btn ghost" onclick="__more()">إغلاق</button>';
+  w.innerHTML=inner;
+  document.body.appendChild(w);
+}
 function tabsHtml(){
   return '<div class="tabs"><button class="tab'+(ui.tab==='game'?' on':'')+'" onclick="__tab(\'game\')">اللعبة</button>'
        + '<button class="tab'+(ui.tab==='assets'?' on':'')+'" onclick="__tab(\'assets\')">أصولي</button>'
@@ -4691,9 +4741,13 @@ function renderGame(){
     side += logHtml();
   }
   html += '<div class="cols"><div class="col-main">'+main+'</div><div class="col-side">'+side+'</div></div>';
+  html += navHtml();
   html += '<button class="btn ghost" onclick="__restart()">ابدأ من الأول (يمسح التقدم)</button>';
   html += '<div class="foot">تقدمك محفوظ على جهازك · نسخة 4.0</div>';
   app.innerHTML = html;
+  app.className='fade';
+  setTimeout(function(){ app.className=''; }, 20);
+  try{ history.replaceState({tab:ui.tab}, '', '#'+ui.tab); }catch(e){}
   if(absenceLines.length) showAbsence();
 }
 function showAbsence(){
@@ -4767,7 +4821,16 @@ function resumeGame(){
   if(!s) return;
   state=s; catchUp(); render(); window.scrollTo(0,0);
 }
-function setTab(t){ ui.tab=t; render(); window.scrollTo(0,0); }
+function setTab(t){
+  if(ui.tab!==t){
+    try{ history.pushState({tab:t}, '', '#'+t); }catch(e){}
+  }
+  ui.tab=t; render(); window.scrollTo(0,0);
+}
+function backToTab(t){ ui.tab=t; render(); window.scrollTo(0,0); }
+window.onpopstate=function(ev){
+  if(ev && ev.state && ev.state.tab){ backToTab(ev.state.tab); }
+};
 function toggleSpeed(){
   if(!state) return;
   state.speed = state.speed===1 ? 2 : (state.speed===2 ? 4 : 1);
@@ -5056,6 +5119,7 @@ window.__mgr=hireManager;
 window.__co_up=upgradeCompany;
 window.__newcand=function(){ genCandidates(); render(); };
 window.__tab=setTab;
+window.__more=moreSheet;
 window.__marry=marry;
 window.__kid=haveKid;
 window.__closeAbsence=closeAbsence;
