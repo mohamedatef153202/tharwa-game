@@ -2621,6 +2621,7 @@ function settle(forcedDays, quiet){
     }
   }
   settleMarkets(days, lines);
+  settleStartupCompanies(days, lines);
   teamDaily(days, lines);
   var infInc = influenceIncome()*days, infCost = influenceCost()*days;
   if(infInc){ state.cash += Math.round(infInc); lines.push('دخل المناصب والأصول الضخمة: +'+fmt(infInc)+' ج.م'); }
@@ -3623,7 +3624,7 @@ function renderStart(){
     html += '<button class="age-card" onclick="__gender(\'girl\')"><div class="age-emoji">👧</div>'
           + '<div class="age-name">بنت</div><div class="age-desc">هتتولد بشخصية جديدة: اسم وعمر وعيلة، والباقي بيتولد لوحده.</div></button>';
     html += '</div>';
-    html += '<div class="foot">نسخة 4.2 · اتعملت مخصوص ليك</div>';
+    html += '<div class="foot">نسخة 4.4 · اتعملت مخصوص ليك</div>';
     app.innerHTML = html;
     return;
   }
@@ -3649,7 +3650,7 @@ function renderStart(){
         + '(نجار، مدرس رياضيات، سواق توك توك، صيدلي…). هنصنّفها ونبني عليها رأس المال والدخل والمواقف.</div>';
   html += '<input id="customJob" class="inp" placeholder="اكتب وظيفتك هنا" maxlength="40">';
   html += '<button class="btn" style="margin-top:10px" onclick="__customJob()">اعمل وظيفتي</button></div>';
-  html += '<div class="foot">نسخة 4.2 · اتعملت مخصوص ليك</div>';
+  html += '<div class="foot">نسخة 4.4 · اتعملت مخصوص ليك</div>';
   app.innerHTML = html;
 }
 function jobCardHtml(name, emoji, info, action){
@@ -4193,7 +4194,7 @@ function addStartupYear(s,year){
     var prefix=STARTUP_PREFIXES[Math.floor(stableRandom((s.seed||1)+year*7919+i*73)*STARTUP_PREFIXES.length)];
     var prof=stableRandom((s.seed||1)+year*1999+i*131),profile=prof<0.18?'fast':(prof<0.78?'steady':'volatile');
     var price=80+Math.floor(stableRandom((s.seed||1)+year*3571+i*43)*421);
-    s.startupCompanies.push({id:'startup_'+year+'_'+i+'_'+String(s.seed||1),name:prefix+' '+sector.tail+' '+year,sector:sector.name,bornYear:year,price:price,sharesOutstanding:1000000,profile:profile,status:'active',history:[{year:year,price:price}]});
+    var c={id:'startup_'+year+'_'+i+'_'+String(s.seed||1),name:prefix+' '+sector.tail+' '+year,sector:sector.name,bornYear:year,price:price,sharesOutstanding:1000000,profile:profile,status:'active',history:[{year:year,price:price}],employees:3+Math.floor(stableRandom((s.seed||1)+year*1709+i*57)*6),productivity:1,marketingLevel:0,payoutRate:50,quarterDays:0,quarterRevenue:0,quarterExpenses:0,lastQuarter:null,totalDividendsPaid:0};ensureStartupFinancials(c);s.startupCompanies.push(c);
   }
 }
 function initStartupMarket(s){
@@ -4201,7 +4202,7 @@ function initStartupMarket(s){
   if(!s.startupHoldings)s.startupHoldings={};
   if(!s.economyYears)s.economyYears=[];
   var y=s.yearNo||1;for(var k=0;k<=10;k++)economyCycle(s,y+k);
-  addStartupYear(s,y);
+  addStartupYear(s,y);for(var i=0;i<s.startupCompanies.length;i++)ensureStartupFinancials(s.startupCompanies[i]);
 }
 function advanceStartupYear(s,year){
   var cycle=economyCycle(s,year),companies=s.startupCompanies||[];
@@ -4213,17 +4214,132 @@ function advanceStartupYear(s,year){
     var factor=c.profile==='fast'?(1.22+r*0.62):(c.profile==='volatile'?(0.48+r*1.38):(0.92+r*0.30));
     factor+=cycle.effect+sectorEffect;
     var failChance=cycle.name==='أزمة'?(c.profile==='volatile'?0.22:0.08):(c.profile==='volatile'?0.06:0.015);
-    if(r<failChance||factor<0.25){c.status='bankrupt';c.price=0;}
-    else c.price=Math.max(1,Math.round(c.price*Math.max(0.25,factor)));
+    if(r<failChance||factor<0.25){c.status='bankrupt';c.price=0;c.performanceFactor=0;}
+    else {c.performanceFactor=Math.max(0.35,Math.min(1.8,factor));c.price=Math.max(1,Math.round(c.price*Math.max(0.25,factor)));}
     if(!c.history)c.history=[];c.history.push({year:year,price:c.price});if(c.history.length>12)c.history.shift();
   }
   addStartupYear(s,year);
   for(var f=1;f<=10;f++)economyCycle(s,year+f);
 }
+function ensureStartupFinancials(c){
+  var n=Math.max(1,Number(c.sharesOutstanding)||1000000);
+  if(c.sharesOutstanding===undefined)c.sharesOutstanding=n;
+  if(c.baseEmployees===undefined)c.baseEmployees=c.employees||4;
+  if(c.employees===undefined)c.employees=c.baseEmployees;
+  if(c.productivity===undefined)c.productivity=1;
+  if(c.marketingLevel===undefined)c.marketingLevel=0;
+  if(c.payoutRate===undefined)c.payoutRate=50;
+  if(c.quarterDays===undefined)c.quarterDays=0;
+  if(c.quarterRevenue===undefined)c.quarterRevenue=0;
+  if(c.quarterExpenses===undefined)c.quarterExpenses=0;
+  if(c.lastQuarter===undefined)c.lastQuarter=null;
+  if(c.totalDividendsPaid===undefined)c.totalDividendsPaid=0;
+  if(c.performanceFactor===undefined)c.performanceFactor=1;
+  return c;
+}
+function startupShareCount(id){var h=state.startupHoldings&&state.startupHoldings[id];return h?Math.max(0,Number(h.shares)||0):0;}
+function startupOwnership(c){return c?Math.min(1,startupShareCount(c.id)/(Number(c.sharesOutstanding)||1000000)):0;}
+function startupIsOwner(c){return !!c&&startupShareCount(c.id)>=(Number(c.sharesOutstanding)||1000000);}
+function startupStatusLabel(c){var shares=startupShareCount(c.id);if(!shares)return '';return startupIsOwner(c)?'مالك':'مساهم';}
+function startupNextDividendDays(){var d=((state.yearNo||1)-1)*DAYS_PER_YEAR+(state.gday||1)-1;return 90-(d%90||0);}
 function startupMarketValue(){
   if(!state||!state.startupHoldings)return 0;var total=0;
   for(var id in state.startupHoldings)if(state.startupHoldings.hasOwnProperty(id)){var c=findStartup(id),h=state.startupHoldings[id];if(c&&h)total+=(h.shares||0)*(c.status==='active'?c.price:0);}
   return Math.round(total);
+}
+function startupPeriodIndex(day){return Math.floor(day/90);}
+function startupQuarterEconomics(c,periodIndex){
+  ensureStartupFinancials(c);var year=Math.floor(periodIndex/4)+1,cycle=economyCycle(state,year);
+  var seed=(state.seed||1)+periodIndex*104729+c.id.length*499,r=stableRandom(seed),profileMul=c.profile==='fast'?1.08:(c.profile==='volatile'?(0.82+r*0.40):1);
+  var factor=Math.max(0.45,Math.min(1.55,(0.88+r*0.24)+(cycle.effect||0)+(c.performanceFactor-1)*0.25))*profileMul;
+  if(cycle.name==='أزمة'&&c.sector==='تقنية')factor*=0.9;
+  var cap=Math.max(1,c.price||1)*(Number(c.sharesOutstanding)||1000000);
+  var staff=Math.max(1,Number(c.employees)||1),staffFactor=Math.max(0.65,1+0.025*(staff-(c.baseEmployees||staff)));
+  var productivity=1+Math.max(0,Number(c.productivity||1)-1)*0.18,marketing=1+Math.max(0,Number(c.marketingLevel)||0)*0.035;
+  var revenue=cap*0.06*factor*staffFactor*productivity*marketing;
+  var expense=revenue*(c.profile==='volatile'?0.67:0.60)+staff*25000+(Number(c.marketingLevel)||0)*50000;
+  return {year:year,quarter:(periodIndex%4)+1,revenue:revenue,expenses:expense};
+}
+function startupPayQuarter(c,periodIndex,lines){
+  var revenue=Math.round(c.quarterRevenue||0),expenses=Math.round(c.quarterExpenses||0),profit=revenue-expenses,rate=Math.max(0,Math.min(90,Number(c.payoutRate)||0)),dividend=Math.round(Math.max(0,profit)*rate/100);
+  c.lastQuarter={year:Math.floor(periodIndex/4)+1,quarter:(periodIndex%4)+1,revenue:revenue,expenses:expenses,profit:profit,dividend:dividend};
+  c.totalDividendsPaid=(c.totalDividendsPaid||0)+dividend;
+  var h=state.startupHoldings&&state.startupHoldings[c.id],shares=h?Math.min(Number(h.shares)||0,Number(c.sharesOutstanding)||1000000):0;
+  var amount=shares?Math.round(dividend*shares/(Number(c.sharesOutstanding)||1000000)):0;
+  if(amount>0){state.cash+=amount;h.dividendsReceived=(h.dividendsReceived||0)+amount;h.lastDividend=amount;h.lastDividendQuarter=c.lastQuarter.year+'-'+c.lastQuarter.quarter;lines.push('توزيعات '+c.name+' ('+Math.round(100*shares/(Number(c.sharesOutstanding)||1000000))+'%): +'+fmt(amount)+' ج.م.');}
+  c.quarterDays=0;c.quarterRevenue=0;c.quarterExpenses=0;
+}
+function settleStartupCompanies(days,lines){
+  if(!state||!(days>0))return;initStartupMarket(state);
+  var now=((state.yearNo||1)-1)*DAYS_PER_YEAR+(state.gday||1)-1,cursor=Math.max(0,now-days),remaining=Math.max(0,Math.min(days,now-cursor));
+  while(remaining>0.000001){
+    var period=startupPeriodIndex(cursor),end=(period+1)*90,chunk=Math.min(remaining,end-cursor);
+    if(chunk<=0)break;
+    for(var i=0;i<state.startupCompanies.length;i++){
+      var c=state.startupCompanies[i];if(c.status!=='active')continue;ensureStartupFinancials(c);
+      var econ=startupQuarterEconomics(c,period);c.quarterRevenue=(c.quarterRevenue||0)+econ.revenue*chunk/90;c.quarterExpenses=(c.quarterExpenses||0)+econ.expenses*chunk/90;c.quarterDays=(c.quarterDays||0)+chunk;
+    }
+    cursor+=chunk;remaining-=chunk;
+    if(Math.abs(cursor-end)<0.00001){
+      for(var j=0;j<state.startupCompanies.length;j++){var company=state.startupCompanies[j];if(company.status==='active')startupPayQuarter(company,period,lines);}
+    }
+  }
+}
+function startupOpenDetails(id){var c=findStartup(id);if(!c)return;state.startupSelected=id;saveState();render();}
+function startupBackToMarket(){state.startupSelected=null;saveState();render();}
+function startupBuyWholeCompany(id){
+  var c=findStartup(id);if(c&&startupIsOwner(c)){toast('الشركة دي بتاعتك بالفعل.');return;}if(!c||c.status!=='active'){toast('الشركة مش متاحة للاستحواذ.');return;}
+  ensureStartupFinancials(c);if(startupIsOwner(c)){toast('الشركة دي بتاعتك بالفعل.');return;}var already=startupShareCount(id),left=Math.max(0,c.sharesOutstanding-already);if(!left){toast('الشركة دي بتاعتك بالفعل.');return;}
+  var cost=Math.round(left*c.price);if(!confirm('تشتري باقي أسهم '+c.name+' وتبقى مالكًا كاملًا؟ التكلفة '+fmt(cost)+' ج.م.'))return;
+  if(!payAmount(cost,'شراء كامل '+c.name))return;
+  var h=state.startupHoldings[id]||(state.startupHoldings[id]={shares:0,avgCost:0,dividendsReceived:0});
+  var old=h.shares||0;h.avgCost=old?((h.avgCost*old+cost)/(old+left)):c.price;h.shares=old+left;h.dividendsReceived=h.dividendsReceived||0;
+  addLog('اشتريت الشركة بالكامل: '+c.name+'، وأصبحت مالكًا لكل أسهمها.');state.startupSelected=id;saveState();render();
+}
+function startupHireEmployee(id){
+  var c=findStartup(id);if(!c||!startupIsOwner(c)||c.status!=='active')return;var cost=Math.round(50000+Math.max(0,c.employees-3)*10000);
+  if(!confirm('توظيف عامل إضافي في '+c.name+' بتكلفة '+fmt(cost)+' ج.م، مع زيادة الرواتب؟'))return;
+  if(!payAmount(cost,'توظيف في '+c.name))return;c.employees++;addLog('وظفت شخصًا جديدًا في '+c.name+'.');saveState();render();
+}
+function startupFireEmployee(id){
+  var c=findStartup(id);if(!c||!startupIsOwner(c)||c.status!=='active')return;if(c.employees<=1){toast('لازم تسيب موظف واحد على الأقل.');return;}
+  if(!confirm('تستغنى عن موظف من '+c.name+'؟'))return;c.employees--;addLog('استغنيت عن موظف في '+c.name+'.');saveState();render();
+}
+function startupExpandCompany(id){
+  var c=findStartup(id);if(!c||!startupIsOwner(c)||c.status!=='active')return;var cost=Math.round(100000*Math.max(1,c.productivity||1));
+  if(!confirm('تستثمر '+fmt(cost)+' ج.م في تطوير '+c.name+'؟ ده يرفع الإنتاجية والإيراد المتوقع.'))return;
+  if(!payAmount(cost,'تطوير '+c.name))return;c.productivity=Math.min(4,(c.productivity||1)+0.25);addLog('طورت إنتاجية '+c.name+' إلى '+c.productivity.toFixed(2)+'.');saveState();render();
+}
+function startupSetPayout(id,value){var c=findStartup(id);if(!c||!startupIsOwner(c))return;c.payoutRate=Math.max(0,Math.min(90,Math.round(Number(value)||0)));saveState();render();}
+function startupCompanyDetailHtml(c){
+  if(!c)return '<div class="panel"><div>الشركة مش موجودة.</div><button class="btn ghost" onclick="__startupBack()">رجوع للسوق</button></div>';
+  ensureStartupFinancials(c);var h=state.startupHoldings[c.id]||{shares:0},shares=Math.min(h.shares||0,c.sharesOutstanding),pct=(shares/c.sharesOutstanding*100),value=Math.round(shares*(c.status==='active'?c.price:0));
+  var html='<div class="panel"><button class="btn ghost small-btn" onclick="__startupBack()">رجوع للشركات</button><h3 style="margin-top:10px">'+esc(c.name)+' <span class="badge">'+(startupIsOwner(c)?'مالك':'مساهم')+'</span></h3>';
+  if(c.status!=='active')html+='<div class="small muted">الشركة خرجت من السوق؛ قيمة الأسهم الحالية 0 ج.م.</div>';
+  if(!startupIsOwner(c)){
+    html+='<div class="small muted">تفاصيل استثمارك فقط، من غير معلومات تشغيلية.</div>'
+      +'<div class="kv"><span>نسبة ملكيتك</span><b>'+pct.toFixed(3)+'%</b></div>'
+      +'<div class="kv"><span>قيمة حصتك</span><b dir="ltr">'+fmt(value)+' ج.م</b></div>'
+      +'<div class="kv"><span>توزيعات وصلت لك</span><b dir="ltr">'+fmt(h.dividendsReceived||0)+' ج.م</b></div>'
+      +'<div class="kv"><span>آخر توزيعة</span><b dir="ltr">'+fmt(h.lastDividend||0)+' ج.م</b></div>'
+      +'<div class="small muted">الأرباح توصل كل ربع سنة لعبة، حسب أداء الشركة ونسبة التوزيع.</div>'
+      +(c.status==='active'?'<button class="btn ghost" style="margin-top:8px" onclick="__startupBuy(\''+c.id+'\',10)">زود 10 أسهم</button><button class="btn ghost" style="margin-top:8px" onclick="__startupSell(\''+c.id+'\',0)">بيع كل حصتك</button>':'');
+  }else{
+    var q=c.lastQuarter||{revenue:0,expenses:0,profit:0,dividend:0,year:state.yearNo||1,quarter:1};
+    html+='<div class="small muted">المالك الكامل · تفاصيل التشغيل والإدارة</div>'
+      +'<div class="kv"><span>الموظفين</span><b dir="ltr">'+Math.round(c.employees)+'</b></div>'
+      +'<div class="kv"><span>إيراد آخر ربع ('+q.year+'/'+q.quarter+')</span><b dir="ltr">'+fmt(q.revenue)+' ج.م</b></div>'
+      +'<div class="kv"><span>مصروفات آخر ربع</span><b dir="ltr">'+fmt(q.expenses)+' ج.م</b></div>'
+      +'<div class="kv"><span>صافي الربح/الخسارة</span><b dir="ltr">'+fmt(q.profit)+' ج.م</b></div>'
+      +'<div class="kv"><span>قيمة الشركة السوقية</span><b dir="ltr">'+fmt(c.price*c.sharesOutstanding)+' ج.م</b></div>'
+      +'<h4>قرارات الإدارة</h4>'
+      +(c.status==='active'?'<button class="btn small-btn" onclick="__startupHire(\''+c.id+'\')">عيّن موظف</button><button class="btn ghost small-btn" style="margin:5px" onclick="__startupFire(\''+c.id+'\')">استغنى عن موظف</button><button class="btn ghost small-btn" style="margin:5px" onclick="__startupExpand(\''+c.id+'\')">طوّر الإنتاجية ('+fmt(Math.round(100000*Math.max(1,c.productivity)))+' ج.م)</button>':'<div class="small muted">لا توجد قرارات تشغيلية بعد الإفلاس.</div>')
+      +'<div class="kv" style="margin-top:8px"><span>نسبة توزيع الأرباح للمساهمين</span><b>'+Math.round(c.payoutRate)+'%</b></div>'
+      +'<input aria-label="نسبة توزيع الأرباح" type="range" min="0" max="90" step="5" value="'+Math.round(c.payoutRate)+'" onchange="__startupPayout(\''+c.id+'\',this.value)" style="width:100%">'
+      +'<div class="small muted">توزيع ربع سنوي من صافي الربح؛ حصتك كمالك كاملًا تساوي نسبة ملكيتك.</div>'
+      +'<button class="btn ghost" style="margin-top:8px" onclick="__startupSell(\''+c.id+'\',0)">بيع الشركة كاملة</button>';
+  }
+  html+='</div>';return html;
 }
 function startupEconomyHtml(){
   var s=state;initStartupMarket(s);var html='<div class="panel"><h3>اقتصاد اللعبة · السنة '+s.yearNo+'</h3>';
@@ -4231,43 +4347,65 @@ function startupEconomyHtml(){
   html+='<div class="small muted">مسار السنوات الخمس الجاية داخل اللعبة:</div><div class="kv">';
   for(var y=s.yearNo+1;y<=s.yearNo+5;y++){var f=economyCycle(s,y);html+='<span>سنة '+y+' · '+esc(f.name)+'</span>';}
   html+='</div><div class="small muted">المسارات جزء من عالم اللعبة، وتؤثر على نمو الشركات.</div></div>';
-  var active=(s.startupCompanies||[]).filter(function(c){return c.status==='active';}).sort(function(a,b){return b.bornYear-a.bornYear;});
-  var visible=active.slice(0,18),ownedIds=[];
-  for(var id in (s.startupHoldings||{}))if(s.startupHoldings.hasOwnProperty(id)&&s.startupHoldings[id].shares>0)ownedIds.push(id);
-  for(var oi=0;oi<ownedIds.length;oi++){var own=findStartup(ownedIds[oi]);if(own&&own.status==='active'&&!visible.some(function(x){return x.id===own.id;}))visible.push(own);}
-  html+='<div class="panel"><h3>الشركات المتاحة في السنة '+s.yearNo+'</h3><div class="small muted">الشركات الجديدة كل سنة تبدأ صغيرة بسهم رخيص. بعض المسارات تنمو بسرعة، وبعضها يتباطأ أو يفلس.</div>';
+  if(s.startupSelected){var selected=findStartup(s.startupSelected);if(selected)return html+startupCompanyDetailHtml(selected);s.startupSelected=null;}
+  var allCompanies=s.startupCompanies||[],ownedCompanies=[],active=[],partialHoldings=[],visible=[],seen={};
+  for(var ai=0;ai<allCompanies.length;ai++){
+    var item=allCompanies[ai];if(!item||!item.id||seen[item.id])continue;seen[item.id]=true;ensureStartupFinancials(item);
+    if(startupIsOwner(item))ownedCompanies.push(item);else if(item.status==='active')active.push(item);
+  }
+  active.sort(function(a,b){return b.bornYear-a.bornYear;});visible=active.slice(0,18);
+  for(var phid in (s.startupHoldings||{}))if(s.startupHoldings.hasOwnProperty(phid)&&s.startupHoldings[phid].shares>0){
+    var ph=findStartup(phid);if(!ph||startupIsOwner(ph)||seen['partial_'+phid])continue;seen['partial_'+phid]=true;partialHoldings.push(ph);
+  }
+  for(var pi=0;pi<partialHoldings.length;pi++)if(!visible.some(function(x){return x.id===partialHoldings[pi].id;}))visible.push(partialHoldings[pi]);
+  if(ownedCompanies.length){
+    html+='<div class="panel"><h3>شركاتي · ملكية كاملة</h3><div class="small muted">الشركات اللي تملك كل أسهمها موجودة هنا فقط، ومش معروضة ضمن فرص الشراء العامة.</div>';
+    for(var mo=0;mo<ownedCompanies.length;mo++){
+      var mine=ownedCompanies[mo],mineShares=startupShareCount(mine.id),mineValue=mine.status==='active'?mine.price*mine.sharesOutstanding:0;
+      html+='<div class="asset"><div><div class="asset-name">'+esc(mine.name)+' <span class="badge">مالك</span>'+(mine.status!=='active'?' <span class="badge">مفلسة</span>':'')+'</div>'
+        +'<div class="small muted">'+esc(mine.sector)+' · '+mineShares+' سهم · '+(100*mineShares/mine.sharesOutstanding).toFixed(1)+'% ملكية</div></div>'
+        +'<div style="text-align:left"><div class="asset-val" dir="ltr">'+fmt(mineValue)+' ج.م</div><button class="btn small-btn" onclick="__startupDetail(\''+mine.id+'\')">إدارة الشركة</button>'
+        +(mine.status==='active'?'<button class="btn ghost small-btn" style="margin-top:5px" onclick="__startupSell(\''+mine.id+'\',0)">بيع الشركة</button>':'')+'</div></div>';
+    }
+    html+='</div>';
+  }
+  html+='<div class="panel"><h3>الشركات المتاحة في السنة '+s.yearNo+'</h3><div class="small muted">الشركات الجديدة كل سنة تبدأ صغيرة بسهم رخيص. الأرباح توزّع كل ربع سنة، والملكية الكاملة تفتح إدارة الشركة.</div>';
   if(!visible.length)html+='<div class="small muted">مفيش شركات نشطة حاليًا.</div>';
   for(var ci=0;ci<visible.length;ci++){
-    var c=visible[ci],h=(s.startupHoldings||{})[c.id],shares=h?h.shares||0:0,trail=(c.history||[]).slice(-4).map(function(x){return 'س'+x.year+': '+fmt(x.price);}).join(' ← ');
-    html+='<div class="asset"><div><div class="asset-name">'+esc(c.name)+(c.bornYear===s.yearNo?' <span class="badge">جديدة</span>':'')+'</div>'
+    var c=visible[ci],h=(s.startupHoldings||{})[c.id],shares=h?h.shares||0:0;ensureStartupFinancials(c);
+    var trail=(c.history||[]).slice(-4).map(function(x){return 'س'+x.year+': '+fmt(x.price);}).join(' ← '),badge=shares?(startupIsOwner(c)?'مالك':'مساهم'):'';
+    html+='<div class="asset"><div><div class="asset-name">'+esc(c.name)+(c.bornYear===s.yearNo?' <span class="badge">جديدة</span>':'')+(badge?' <span class="badge">'+badge+'</span>':'')+(c.status!=='active'?' <span class="badge">مفلسة</span>':'')+'</div>'
       +'<div class="small muted">قطاع '+esc(c.sector)+' · تأسست سنة '+c.bornYear+' · '+(c.profile==='fast'?'نمو سريع':(c.profile==='volatile'?'متقلبة':'نمو ثابت'))+'</div>'
-      +'<div class="small muted">التاريخ: '+esc(trail||'سهم جديد')+' · تملك '+shares+' سهم</div></div>'
+      +'<div class="small muted">السجل السعري: '+esc(trail||'سهم جديد')+' · أسهمك '+shares+' ('+(100*shares/c.sharesOutstanding).toFixed(3)+'%)</div></div>'
       +'<div style="text-align:left"><div class="asset-val" dir="ltr">'+fmt(c.price)+' ج.م/سهم</div>'
-      +'<button class="btn small-btn" onclick="__startupBuy(\''+c.id+'\',10)">شراء 10 · '+fmt(c.price*10)+' ج.م</button>'
-      +(shares>0?'<button class="btn ghost small-btn" style="margin-top:5px" onclick="__startupSell(\''+c.id+'\',10)">بيع 10</button><button class="btn ghost small-btn" style="margin-top:5px" onclick="__startupSell(\''+c.id+'\',0)">بيع الكل</button>':'')+'</div></div>';
+      +(shares?'<button class="btn small-btn" onclick="__startupDetail(\''+c.id+'\')">'+(startupIsOwner(c)?'إدارة الشركة':'تفاصيل مساهمتي')+'</button>'
+        +(c.status==='active'&&shares<c.sharesOutstanding?'<button class="btn ghost small-btn" style="margin-top:5px" onclick="__startupOwnerBuy(\''+c.id+'\')">اشترِ الشركة كاملة · '+fmt((c.sharesOutstanding-shares)*c.price)+' ج.م</button>':'')
+        +(c.status==='active'?'<button class="btn ghost small-btn" style="margin-top:5px" onclick="__startupSell(\''+c.id+'\',10)">بيع 10</button>':'')
+        : (c.status==='active'?'<button class="btn small-btn" onclick="__startupBuy(\''+c.id+'\',10)">اشترِ 10 أسهم · '+fmt(c.price*10)+' ج.م</button><button class="btn ghost small-btn" style="margin-top:5px" onclick="__startupOwnerBuy(\''+c.id+'\')">اشترِ الشركة كاملة · '+fmt(c.price*c.sharesOutstanding)+' ج.م</button>':'<span class="badge">السوق مغلق</span>'))+'</div></div>';
   }
-  html+='<div class="small muted">المعروض أحدث 18 شركة نشطة، وتظهر شركات السنة الحالية أولًا. قيمة أسهمك: '+fmt(startupMarketValue())+' ج.م.</div></div>';
-  var failed=(s.startupCompanies||[]).filter(function(c){return c.status==='bankrupt';}).slice(-5);
+  html+='<div class="small muted">المعروض أحدث 18 شركة متاحة، وتظهر مساهماتك الجزئية حتى لو خرجت الشركة من السوق. الشركات المملوكة بالكامل تظهر في قسم شركاتي. قيمة أسهمك: '+fmt(startupMarketValue())+' ج.م.</div></div>';
+  var failed=(s.startupCompanies||[]).filter(function(c){return c.status==='bankrupt'&&!startupIsOwner(c);}).slice(-5);
   if(failed.length){html+='<div class="panel"><h3>شركات خرجت من السوق</h3>';for(var b=0;b<failed.length;b++)html+='<div class="kv"><span>'+esc(failed[b].name)+' · سنة '+failed[b].bornYear+'</span><b>أفلست</b></div>';html+='</div>';}
   return html;
 }
 function buyStartupShares(id,count){
   var c=findStartup(id);if(!c||c.status!=='active'){toast('الشركة مش متاحة للشراء.');return;}
-  count=Math.max(1,Math.floor(Number(count)||1));var cost=Math.round(c.price*count);
-  if(!confirm('تشتري '+count+' سهم من '+c.name+' بـ '+fmt(cost)+' ج.م؟'))return;
+  ensureStartupFinancials(c);if(startupIsOwner(c)){toast('الشركة دي بتاعتك بالفعل.');return;}count=Math.min(c.sharesOutstanding-startupShareCount(id),Math.max(1,Math.floor(Number(count)||1)));if(count<=0){toast('الشركة دي بتاعتك بالفعل.');return;}
+  var cost=Math.round(c.price*count);if(!confirm('تشتري '+count+' سهم من '+c.name+' بـ '+fmt(cost)+' ج.م؟'))return;
   if(!payAmount(cost,'أسهم '+c.name))return;
-  if(!state.startupHoldings[id])state.startupHoldings[id]={shares:0,avgCost:0};
-  var h=state.startupHoldings[id],old=h.shares||0;h.avgCost=old?((h.avgCost*old+cost)/(old+count)):c.price;h.shares=old+count;
-  addLog('اشتريت '+count+' سهم من '+c.name+' بسعر '+fmt(c.price)+' ج.م للسهم.');saveState();render();
+  if(!state.startupHoldings[id])state.startupHoldings[id]={shares:0,avgCost:0,dividendsReceived:0};
+  var h=state.startupHoldings[id],old=h.shares||0;h.avgCost=old?((h.avgCost*old+cost)/(old+count)):c.price;h.shares=old+count;h.dividendsReceived=h.dividendsReceived||0;
+  addLog('اشتريت '+count+' سهم من '+c.name+' بسعر '+fmt(c.price)+' ج.م للسهم. انت مساهم بنسبة '+(100*h.shares/c.sharesOutstanding).toFixed(3)+'%.');saveState();render();
 }
 function sellStartupShares(id,count){
   var c=findStartup(id),h=state.startupHoldings&&state.startupHoldings[id];if(!c||!h||c.status!=='active'||!(h.shares>0)){toast('مفيش أسهم قابلة للبيع.');return;}
   var qty=Number(count)===0?h.shares:Math.min(h.shares,Math.max(1,Math.floor(Number(count)||1))),proceeds=Math.round(qty*c.price);
   if(!confirm('تبيع '+qty+' سهم من '+c.name+' بـ '+fmt(proceeds)+' ج.م؟'))return;
-  h.shares-=qty;state.cash+=proceeds;if(h.shares<=0)delete state.startupHoldings[id];
+  h.shares-=qty;state.cash+=proceeds;
+  if(h.shares<=0){delete state.startupHoldings[id];state.startupSelected=null;}
+  else if(h.shares<c.sharesOutstanding)state.startupSelected=id;
   addLog('بعت '+qty+' سهم من '+c.name+' بـ '+fmt(proceeds)+' ج.م.');saveState();render();
 }
-
 /* ---------- قيم الأسواق ---------- */
 function districtIdx(k){
   var d=state.district[k];
@@ -5169,7 +5307,7 @@ function renderGame(){
         + (hasSide?'<div class="col-side">'+side+'</div>':'') + '</div>';
   html += navHtml();
   html += '<button class="btn ghost" onclick="__restart()">ابدأ من الأول (يمسح التقدم)</button>';
-  html += '<div class="foot">تقدمك محفوظ على جهازك · نسخة 4.2</div>';
+  html += '<div class="foot">تقدمك محفوظ على جهازك · نسخة 4.4</div>';
   app.innerHTML = html;
   app.className='wrap fade';
   setTimeout(function(){ app.className='wrap'; }, 20);
@@ -5552,6 +5690,13 @@ window.__growth=buyDevelopment;
 window.__immortality=buyImmortalityYear;
 window.__startupBuy=buyStartupShares;
 window.__startupSell=sellStartupShares;
+window.__startupOwnerBuy=startupBuyWholeCompany;
+window.__startupDetail=startupOpenDetails;
+window.__startupBack=startupBackToMarket;
+window.__startupHire=startupHireEmployee;
+window.__startupFire=startupFireEmployee;
+window.__startupExpand=startupExpandCompany;
+window.__startupPayout=startupSetPayout;
 window.__rejuvenate=buyRejuvenation;
 window.__rejuvenateAs=rejuvenateAs;
 window.__youthIdentity=youthNewIdentity;
