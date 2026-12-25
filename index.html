@@ -26,6 +26,16 @@ h1,h2,h3{margin:0;font-weight:700}
 .muted{color:#9b927f}
 .small{font-size:13px;line-height:1.55}
 .journal-line{padding:8px 0;border-bottom:1px solid rgba(212,175,55,.14);color:#e8dfce;font-size:14px}
+.journal-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.journal-head>div{min-width:0;text-align:center}
+.journal-head>button{min-width:0}
+@media(max-width:359px){
+  .journal-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+  .journal-head>div{grid-column:1/-1;grid-row:1}
+  .journal-head>button:first-child{grid-column:1;grid-row:2;width:100%;padding-left:6px;padding-right:6px;font-size:12px}
+  .journal-head>button:last-child{grid-column:2;grid-row:2;width:100%;padding-left:6px;padding-right:6px;font-size:12px}
+}
+@media(max-width:320px){.bn{font-size:10px}.bn .bni{font-size:15px}}
 .journal-days{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 button:disabled{opacity:.42;cursor:not-allowed}
 .center{text-align:center}
@@ -328,7 +338,7 @@ function jobInfo(j){
 }
 
 /* أسماء العيلة */
-var MALE_NAMES = ['أحمد','محمود','يوسف','عمر','كريم','حسن','علي','زياد','مالك','سيف','مصطفى','إبراهيم','طه','أنس','خالد','شريف','مراد','عادل','سامي','حسام'];
+var MALE_NAMES = ['أحمد','محمود','عمر','كريم','حسن','علي','زياد','مالك','سيف','مصطفى','إبراهيم','طه','أنس','خالد','شريف','مراد','عادل','سامي','حسام'];
 var FEMALE_NAMES = ['ملك','سلمى','نور','مريم','ياسمين','هنا','جنى','ليلى','رنا','شهد','فاطمة','سارة','دعاء','أميرة','هبة','ريم','منة','آية','إسراء','بسنت'];
 var FAMILY_MALE = ['الحاج عبد الرحمن','الحاج سيد','الحاج محمود','الحاج رجب','الحاج عبده','الحاج شعبان'];
 var FAMILY_FEMALE = ['أمينة','زينب','فاطمة','سعاد','نوال','هدى'];
@@ -2215,6 +2225,9 @@ function decisionsCap(ph){
 function saveState(){
   try{if(state&&!state.firstMillionGameYear&&!state.firstMillionBefore45&&state.millionBaselineChecked&&wealth()>=1000000)state.firstMillionGameYear=state.yearNo;state.lastSeen = Date.now(); localStorage.setItem(SAVE_KEY, JSON.stringify(state)); }catch(e){}
 }
+function life45RepairForbiddenFamilyNames(s){if(!s)return;var used=Object.create(null),replacements=Object.create(null),people=[],seq=0;if(s.name==='يوسف')s.name=MALE_NAMES[Math.abs(Number(s.seed)||1)%MALE_NAMES.length];if(s.name)used[s.name]=true;function add(p,role,key){if(!p||typeof p!=='object'||typeof p.name!=='string')return;var g=p.gender||p.sex||'',r=String(p.role||role||'');var girl=g==='girl'||g==='female'||g==='f'||(!g&&/زوجة|بنت|أم|أخت|حفيدة/.test(r));var id=p.lineageId||p.id||key+'_'+people.length;people.push({person:p,key:String(id),girl:girl});if(p.name!=='يوسف')used[p.name]=true;}var o=s.origin||{};add(o.father,'أب','origin_father');add(o.mother,'أم','origin_mother');(o.siblings||[]).forEach(function(p,i){add(p,p.role||'أخ','origin_sibling_'+i);});(s.family||[]).forEach(function(p,i){add(p,p.role||'فرد','family_'+i);});(s.familyTree||[]).forEach(function(p,i){if(p&&!p.isPlayer&&p.id!==s.currentPersonId)add(p,p.role||p.gender||'فرد','lineage_'+i);});function replacement(girl){var a=girl?FEMALE_NAMES:MALE_NAMES,start=(Math.abs(Number(s.seed)||1)+seq*17)%a.length;seq++;for(var i=0;i<a.length;i++){var n=a[(start+i)%a.length];if(n!=='يوسف'&&!used[n]){used[n]=true;return n;}}var fallback=a[start];used[fallback]=true;return fallback;}for(var j=0;j<people.length;j++){var x=people[j];if(x.person.name!=='يوسف')continue;if(!replacements[x.key])replacements[x.key]=replacement(x.girl);x.person.name=replacements[x.key];}}
+function life45RemoveForbiddenPendingEvents(s){if(!s||!Array.isArray(s.pendingLifeEvents))return;var dropped=[],kept=[];for(var i=0;i<s.pendingLifeEvents.length;i++){var e=s.pendingLifeEvents[i];if(e&&e.actor==='يوسف')dropped.push(e);else kept.push(e);}if(!dropped.length)return;s.pendingLifeEvents=kept;for(var j=0;j<dropped.length;j++){var e2=dropped[j],line='حدث شخصي: '+(e2.title||'')+' — '+(e2.story||'');for(var k=0;k<(s.dailyJournal||[]).length;k++){var r=s.dailyJournal[k];if(Number(r.serial)!==Number(e2.serial))continue;['personal','entries'].forEach(function(field){if(Array.isArray(r[field]))r[field]=r[field].filter(function(v){return v!==line;});});}}}
+function life45ScrubForbiddenFamilyText(s){if(!s)return;for(var i=0;i<(s.dailyJournal||[]).length;i++){var r=s.dailyJournal[i];['personal','entries'].forEach(function(field){if(Array.isArray(r[field]))r[field]=r[field].map(function(v){return typeof v==='string'&&v.indexOf('يوسف')>=0?v.replace(/يوسف/g,'قريبك'):v;});});}}
 function loadState(){
   try{
     var raw = localStorage.getItem(SAVE_KEY);
@@ -2283,6 +2296,9 @@ function loadState(){
     if(!s.familyTree)s.familyTree=[];
     if(!s.will)s.will={percent:20};
     if(s.will.percent===undefined)s.will.percent=20;
+    life45RepairForbiddenFamilyNames(s);
+    life45RemoveForbiddenPendingEvents(s);
+    life45ScrubForbiddenFamilyText(s);
     mkInit(s);initStartupMarket(s);ensureFamilyTree(s);
     return s;
   }catch(e){ return null; }
@@ -3738,7 +3754,7 @@ function headerHtml(){
         + '<button class="music-btn" onclick="__speed()">⏩ ×'+(state.speed||1)+'</button>'
         + '<input class="vol" type="range" min="0" max="100" step="5" value="'+Math.round((music.vol||0.6)*100)
         + '" oninput="__vol(this.value)" onchange="__vol(this.value)" aria-label="مستوى الصوت">'
-        + '<span class="small muted">فرص اليوم: نهار '
+        + '<span class="small muted" style="flex:1 1 100%;min-width:0;text-align:right;white-space:normal;overflow-wrap:anywhere">فرص اليوم: نهار '
         + state.decisions.market+' · ليل '+state.decisions.night+'</span></div>';
   html += '<div class="daybar"><div class="daybar-fill" id="daybar" style="width:'
         + Math.round((state.gmin||0)/1440*1000)/10+'%"></div><div class="daybar-night"></div></div>';
@@ -5823,7 +5839,7 @@ function life45NewPersonalEvent(serial){
   else if(kind==='marriage'){title=pick(['خطوة جواز','اتفاق على الجواز','فرصة ارتباط جدية']);story='اتعرفت على حد مناسب عن طريق '+person+'، والكلام بقى جدي. الجواز محتاج مصاريف ووقت، ومفيش ضمان إن التفاهم يكمل.';options=[{label:'نتقدم رسمي · '+fmt(cash)+' ج.م',result:'اتقدمتوا رسمي وبدأتوا حياة جديدة.',effects:{cash:-cash,health:0,happiness:7,rep:2,relationships:7},action:'marry'},{label:'نتعرف أكتر من غير استعجال',result:'اخدتوا وقتكم وعلاقتكم اتحسنت بهدوء.',effects:{cash:-Math.round(cash*.1),health:0,happiness:2,rep:0,relationships:3}},{label:'أعتذر باحترام',result:'أنهيت الموضوع من غير خناقة.',effects:{cash:0,health:0,happiness:0,rep:1,relationships:0}}];}
   else if(kind==='divorce'){title=pick(['خلاف كبير بين الزوجين','العلاقة محتاجة قرار','توتر في البيت']);story='الخلاف بينك وبين '+spouse().name+' كبر بعد ضغط المصاريف والشغل، وكل طرف حاسس إن التاني مش سامعه.';options=[{label:'نحاول نصلحها ونتكلم',result:'قعدتوا تتكلموا واتفقتم على خطوات أهدى.',effects:{cash:-Math.round(cash*.3),health:0,happiness:4,rep:0,relationships:5}},{label:'نطلب مساعدة حد موثوق',result:'وسيط من العيلة ساعدكم تسمعوا بعض.',effects:{cash:-Math.round(cash*.45),health:1,happiness:3,rep:0,relationships:4}},{label:'ننهي الجواز بهدوء',result:'اتطلقتوا من غير فضايح، بس الصدمة كانت صعبة.',effects:{cash:-cash,health:-1,happiness:-8,rep:-2,relationships:-8},action:'divorce'}];}
   else if(kind==='baby'){title=pick(['مولود جديد','خبر حمل في العيلة','استعداد لطفل']);story='وصل خبر إن العيلة هتكبر. الطفل فرحة، لكن محتاج متابعة ومصاريف ومسؤولية جديدة.';options=[{label:'نستعد ونتابع كويس · '+fmt(cash)+' ج.م',result:'استعديتوا للطفل وبدأت متابعة طبية.',effects:{cash:-cash,health:1,happiness:8,rep:0,relationships:5},action:'baby'},{label:'نجهز الأساسيات بس',result:'وفرتوا الأساسيات واتفقتم تساعدوا بعض.',effects:{cash:-Math.round(cash*.4),health:0,happiness:5,rep:0,relationships:3},action:'baby'},{label:'نأجل القرار ونسأل دكتور',result:'اتأكدتوا من التفاصيل قبل أي خطوة.',effects:{cash:-Math.round(cash*.15),health:0,happiness:1,rep:0,relationships:1}}];}
-  else if(kind==='relative'){title=pick(['وفاة قريب','خبر وفاة في العيلة','فقدان حد عزيز']);story='وصل خبر وفاة '+actor+' بعد فترة تعب. العيلة محتاجة وجودك ومساندتك.';options=[{label:'أقف مع العيلة وأشارك في العزا',result:'كنت جنب أهلك وسندتهم في وقت صعب.',effects:{cash:-Math.round(cash*.25),health:-1,happiness:-6,rep:1,relationships:6},action:'relativeDeath'},{label:'أبعت مساعدة واطمن عليهم',result:'بعت مساعدة واتصلت بالعيلة.',effects:{cash:-Math.round(cash*.45),health:0,happiness:-4,rep:0,relationships:3},action:'relativeDeath'},{label:'أكتفي باتصال',result:'عزيتهم من بعيد، لكن حسوا إنك مش موجود.',effects:{cash:0,health:0,happiness:-4,rep:-1,relationships:-3},action:'relativeDeath'}];}
+  else if(kind==='relative'){title=pick(['وفاة قريب','خبر وفاة في العيلة','فقدان حد عزيز']);story='وصل خبر وفاة '+actor+' بعد فترة تعب. العيلة محتاجة وجودك ومساندتك.';options=[{label:'اقعد مع العيلة وأشارك في العزا',result:'كنت جنب أهلك وسندتهم في وقت صعب.',effects:{cash:-Math.round(cash*.25),health:-1,happiness:-6,rep:1,relationships:6},action:'relativeDeath'},{label:'أبعت مساعدة واطمن عليهم',result:'بعت مساعدة واتصلت بالعيلة.',effects:{cash:-Math.round(cash*.45),health:0,happiness:-4,rep:0,relationships:3},action:'relativeDeath'},{label:'أكتفي باتصال',result:'عزيتهم من بعيد، لكن حسوا إنك مش موجود.',effects:{cash:0,health:0,happiness:-4,rep:-1,relationships:-3},action:'relativeDeath'}];}
   else if(kind==='inheritance'){title=pick(['ميراث بسيط','حق عائلي وصل','نصيب من تركة']);story='العيلة رتبت ورق تركة قديمة، وطلع ليك نصيب صغير بعد مصاريف الورق. القرار هل تاخده كله ولا تسيب جزء للعيلة.';options=[{label:'استلم نصيبي · +'+fmt(bonus)+' ج.م',result:'استلمت حقك واتسجلت التفاصيل.',effects:{cash:bonus,health:0,happiness:2,rep:0,relationships:-1}},{label:'أسيب نصه للعيلة',result:'قسمت نصيبك مع العيلة وكسبت تقديرهم.',effects:{cash:Math.round(bonus*.5),health:0,happiness:3,rep:1,relationships:4}},{label:'أسيب حقي كله',result:'سيبت الميراث للعيلة، ورضيت بقرارك.',effects:{cash:0,health:0,happiness:1,rep:1,relationships:2}}];}
   else if(kind==='conflict'){title=pick(['خلاف عائلي','عتاب من البيت','زعل بينك وبين قريب']);story=actor+' زعل منك عشان غبت عن مناسبة، وكل ما الخلاف يكبر العلاقة بتتأثر.';options=[{label:'أزورهم وأتكلم بصراحة',result:'اتكلمتوا واتفقتم تبدأوا صفحة جديدة.',effects:{cash:-Math.round(cash*.1),health:0,happiness:2,rep:0,relationships:5}},{label:'أبعت اعتذار ومساعدة',result:'اعتذارك خفف الزعل.',effects:{cash:-Math.round(cash*.2),health:0,happiness:1,rep:1,relationships:3}},{label:'أسيب الموضوع يهدى',result:'الوقت هدى الخلاف شوية لكنه ماحلّوش.',effects:{cash:0,health:0,happiness:-2,rep:-1,relationships:-3}}];}
   else if(kind==='betrayal'){title=pick(['صاحبك خذلك','مصلحة كشفت صاحب','صديق نقل كلامك']);story='صاحبك '+person+' كشف كلام خاص عشان يكسب رضا ناس تانية. إنت محتاج تقرر تواجهه ولا تحمي نفسك.';options=[{label:'أواجهه وأحط حدود',result:'واجهته بهدوء وحميت أسرارك.',effects:{cash:0,health:0,happiness:-1,rep:1,relationships:-2}},{label:'أقطع التعامل فورًا',result:'بعدت عن الشخص، وارتحت من الاحتكاك.',effects:{cash:0,health:1,happiness:1,rep:0,relationships:-4}},{label:'أسمع منه الأول',result:'سمعت روايته قبل ما تحكم.',effects:{cash:0,health:0,happiness:0,rep:0,relationships:1}}];}
@@ -5857,7 +5873,7 @@ function life45AppendRangeText(serial,kind,text){life45Append(state,serial,kind,
 function life45JournalSelected(){return ui.journalSerial||life45Serial(state);}
 function life45JournalNav(delta){var all=state.dailyJournal||[],cur=life45JournalSelected(),ix=-1;for(var i=0;i<all.length;i++)if(all[i].serial===cur)ix=i;if(ix<0)ix=all.length-1;var next=all[Math.max(0,Math.min(all.length-1,ix+delta))];if(next)ui.journalSerial=next.serial;render();window.scrollTo(0,0);}
 function life45JournalPick(serial){ui.journalSerial=Number(serial)||life45Serial(state);render();window.scrollTo(0,0);}
-function life45JournalPageHtml(){var today=life45Serial(state),sel=life45JournalSelected(),r=life45FindRecord(state,sel),pending=(state.pendingLifeEvents||[]),html='<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><button class="btn ghost small-btn" onclick="__journalNav(-1)">‹ اليوم السابق</button><div><h2>'+(sel===today?'إيه اللي حصل النهارده؟':'سجل اليوم')+'</h2><div class="small muted">'+(r?esc(r.title):life45DateTitle(today))+'</div></div><button class="btn ghost small-btn" onclick="__journalNav(1)"'+(sel>=today?' disabled':'')+'>اليوم التالي ›</button></div>';
+function life45JournalPageHtml(){var today=life45Serial(state),sel=life45JournalSelected(),r=life45FindRecord(state,sel),pending=(state.pendingLifeEvents||[]),html='<div class="panel"><div class="journal-head"><button class="btn ghost small-btn" onclick="__journalNav(-1)">‹ اليوم السابق</button><div><h2>'+(sel===today?'إيه اللي حصل النهارده؟':'سجل اليوم')+'</h2><div class="small muted">'+(r?esc(r.title):life45DateTitle(today))+'</div></div><button class="btn ghost small-btn" onclick="__journalNav(1)"'+(sel>=today?' disabled':'')+'>اليوم التالي ›</button></div>';
   if(!r)html+='<div class="small muted" style="margin-top:12px">مفيش سجل لليوم ده.</div>';
   else {html+='<div class="kv"><span>اللي دخل</span><b dir="ltr">'+((r.income||0)>0?'+':'')+fmt(r.income||0)+' ج.م</b></div><div class="kv"><span>اللي خرج</span><b dir="ltr">'+((r.expenses||0)>0?'−':'')+fmt(r.expenses||0)+' ج.م</b></div><div class="kv"><span>صافي الثروة النهارده</span><b dir="ltr">'+(r.netChange>0?'+':'')+fmt(r.netChange||0)+' ج.م</b></div><div class="small muted">الثروة آخر اليوم: '+fmt(r.wealth||0)+' ج.م · الرصيد: '+fmt(r.cash||0)+' ج.م</div>';
     if(r.personal&&r.personal.length){html+='<h3 style="margin-top:16px">أحداث شخصية</h3>';for(var p=0;p<r.personal.length;p++)html+='<div class="journal-line">'+esc(r.personal[p])+'</div>';}
