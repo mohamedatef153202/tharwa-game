@@ -25,6 +25,9 @@ h1,h2,h3{margin:0;font-weight:700}
 .gold{color:#d4af37}
 .muted{color:#9b927f}
 .small{font-size:13px;line-height:1.55}
+.journal-line{padding:8px 0;border-bottom:1px solid rgba(212,175,55,.14);color:#e8dfce;font-size:14px}
+.journal-days{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+button:disabled{opacity:.42;cursor:not-allowed}
 .center{text-align:center}
 .hidden{display:none !important}
 .hero{padding:22px 6px 8px;text-align:center}
@@ -2096,7 +2099,7 @@ var GOAL_STAGES = [
 var app = document.getElementById('app');
 var state = null;
 var absenceLines = [];
-var ui = {age:'young', tab:'game', gender:null, pending:null};
+var ui = {age:'young', tab:'day', gender:null, pending:null, journalSerial:null};
 var music = {ctx:null, master:null, timer:null, on:false, step:0, vol:0.6};
 var DEV = {phase:null};
 
@@ -2115,7 +2118,7 @@ function fmt(n){
   else if(a>=1e12){unit=1e12;label='تريليون';}
   else if(a>=1e9){unit=1e9;label='مليار';}
   else if(a>=1e6){unit=1e6;label='مليون';}
-  if(!label)return Math.round(n).toLocaleString('en-US');
+  if(!label){var whole=Math.round(n);return whole===0?'0':whole.toLocaleString('en-US');}
   var scaled=n/unit, rounded=Math.round(scaled*10)/10;
   var shown=(Math.abs(rounded-Math.round(rounded))<0.0001?String(Math.round(rounded)):rounded.toFixed(1));
   return shown+' '+label;
@@ -2145,7 +2148,7 @@ function phaseLeftSec(){
 
 /* ---------- الحالة ---------- */
 function assetsValue(){ var t=0; for(var i=0;i<state.assets.length;i++) t+=state.assets[i].value; return t; }
-function wealth(){var inv=0;if(state&&state.inv){for(var k in state.inv)if(state.inv.hasOwnProperty(k))inv+=state.inv[k];}return state.cash+assetsValue()+inv+(state.bank?state.bank.balance:0)+marketsValue()+startupMarketValue();}
+function wealth(){var inv=0;if(state&&state.inv){for(var k in state.inv)if(state.inv.hasOwnProperty(k))inv+=state.inv[k];}var gross=state.cash+assetsValue()+inv+(state.bank?state.bank.balance:0)+marketsValue()+startupMarketValue()+life45CosmicValue();return life45Realistic()?gross-(state.debt||0):gross;}
 function goalProgress(){
   var w=Math.max(0,wealth()),i=0;
   while(i<GOAL_STAGES.length&&w>=GOAL_STAGES[i].min)i++;
@@ -2203,14 +2206,14 @@ function dailyIncome(){
   var moodMul=0.9+(state.traits.happiness||70)*0.002;
   var placeMul = cityOpen() ? 1 : 0.55;
   var bonus = 1 + examBonus() + langBonus();
-  var activeWork=state.retired?0:j.income*ageMul*repMul*healthMul*moodMul*placeMul*bonus;
+  var activeWork=state.retired?0:j.income*ageMul*repMul*healthMul*moodMul*placeMul*bonus*(state.wageFactor||1)*life45Mod('work');
   return Math.round((activeWork+familyHelp())*(state.infl||1));
 }
 function decisionsCap(ph){
   return ph==='night' ? NIGHT_DECISIONS : DAY_DECISIONS;
 }
 function saveState(){
-  try{ state.lastSeen = Date.now(); localStorage.setItem(SAVE_KEY, JSON.stringify(state)); }catch(e){}
+  try{if(state&&!state.firstMillionGameYear&&!state.firstMillionBefore45&&state.millionBaselineChecked&&wealth()>=1000000)state.firstMillionGameYear=state.yearNo;state.lastSeen = Date.now(); localStorage.setItem(SAVE_KEY, JSON.stringify(state)); }catch(e){}
 }
 function loadState(){
   try{
@@ -2262,6 +2265,20 @@ function loadState(){
     if(!s.speed) s.speed=1;
     if(!s.economyYears)s.economyYears=[];
     if(!s.startupCompanies)s.startupCompanies=[];
+    if(!s.economyMode)s.economyMode='realistic';
+    if(!s.housingRent)s.housingRent=12;
+    if(!s.wageFactor)s.wageFactor=1;
+    if(!s.dailyJournal)s.dailyJournal=[];
+    if(!s.pendingLifeEvents)s.pendingLifeEvents=[];
+    if(!s.worldNews)s.worldNews=[];
+    if(!s.worldModifiers)s.worldModifiers={};
+    if(!s.cosmicProjects)s.cosmicProjects=[];
+    if(s.nextPersonalEventDay===undefined)s.nextPersonalEventDay=0;
+    if(s.lifeEventCount===undefined)s.lifeEventCount=0;
+    if(s.initialDayEvents===undefined)s.initialDayEvents=false;
+    if(s.firstMillionGameYear===undefined)s.firstMillionGameYear=null;
+    if(s.millionBaselineChecked===undefined)s.millionBaselineChecked=false;
+    if(s.firstMillionBefore45===undefined)s.firstMillionBefore45=false;
     if(!s.startupHoldings)s.startupHoldings={};
     if(!s.familyTree)s.familyTree=[];
     if(!s.will)s.will={percent:20};
@@ -2503,6 +2520,8 @@ function newState(ageId, jobObj, name, origin){
     cert: {score:0, passed:false, attempts:0},
     realty: [], district: {}, smug: {}, fx: {}, funds: {}, certs: [], projects: [],
     economyYears:[],startupCompanies:[],startupHoldings:{},familyTree:[],will:{percent:20},
+    economyMode:'realistic',housingRent:12,wageFactor:1,dailyJournal:[],pendingLifeEvents:[],worldNews:[],worldModifiers:{},
+    nextPersonalEventDay:0,lifeEventCount:0,initialDayEvents:false,cosmicProjects:[],firstMillionGameYear:null,millionBaselineChecked:false,firstMillionBefore45:false,
     positions: [], connections: [], mega: [], results: [],
     team: [], company: {name:'مكتب صغير', level:1, manager:null, rep:50, log:[]}, candidates: [],
     market: {commod:{}, hist:{}},
@@ -2525,17 +2544,18 @@ function assetIncomeTotal(){
   for(var i=0;i<state.assets.length;i++){
     var a=state.assets[i];
     if(a.broken) continue;
-    t += a.inc * (1+0.5*(a.level-1)) * (1+EMP_BONUS*(a.employees||0));
+    t += a.inc * (life45Realistic()?1+0.12*(a.level-1):1+0.5*(a.level-1)) * (1+(life45Realistic()?0.10:EMP_BONUS)*(a.employees||0))*life45Mod('assetIncome');
   }
   return Math.round(t*(state.infl||1));
 }
 function assetCostTotal(){
   var t=0;
   for(var i=0;i<state.assets.length;i++){ if(!state.assets[i].broken) t += state.assets[i].cost; }
-  return Math.round(t*(state.infl||1));
+  return Math.round(t*(state.infl||1)*life45Mod('operatingCost'));
 }
 /* ---------- تقويم اللعبة: 360 يوم = سنة ---------- */
 function advanceCalendarDays(days){
+  var oldSerial=life45Serial(state),oldCompanyCount=(state.startupCompanies||[]).length;
   var whole = Math.floor(days);
   state.gmin = (state.gmin||0) + Math.round((days-whole)*1440);
   while(state.gmin >= 1440){ state.gmin -= 1440; whole++; }
@@ -2550,12 +2570,14 @@ function advanceCalendarDays(days){
       if(!state.retired&&state.ageNum>=RETIRE_AGE){state.retired=true;addLog('وصلت سن التقاعد ('+RETIRE_AGE+' سنة). مفيش دخل شغل جديد، لكن تقدر تكمل إدارة ثروتك وشركاتك.');}
       if(state.ageNum>=limit){state.dead=true;state.current=null;state.result=null;var dying=lineageNode(state,state.currentPersonId);if(dying){dying.alive=false;dying.deathYear=currentYear;dying.deathAge=state.ageNum;}addLog('انتهى العمر عند سن '+limit+' سنة.');break;}
     }
-    if(actualYears>0){var rate=INFL_BASE*(0.7+Math.random()*0.7);state.infl=(state.infl||1)*Math.pow(1+rate,actualYears);addLog('عدّت '+actualYears+' سنة: عندك '+state.ageNum+' سنة (السنة '+state.yearNo+'). التضخم '+Math.round(rate*100)+'% والأسعار والأجور اتحركوا.');}
+    if(actualYears>0){var baseRate=(life45Realistic()?0.025:INFL_BASE),rate=baseRate*(0.7+Math.random()*0.7);state.infl=(state.infl||1)*Math.pow(1+rate,actualYears);if(life45Realistic()){state.wageFactor=Math.min(2.5,(state.wageFactor||1)*Math.pow(1.035,actualYears));state.housingRent=Math.round((state.housingRent||12)*Math.pow(1.035,actualYears));}addLog('عدّت '+actualYears+' سنة: عندك '+state.ageNum+' سنة (السنة '+state.yearNo+'). التضخم '+Math.round(rate*100)+'% والأسعار والأجور اتحركوا.');}
   }
   if(whole > 0 || years > 0){
     state.decisions = {market:decisionsCap('market'), night:decisionsCap('night')};
     state.current = null;
   }
+  life45ProcessRange(oldSerial+1,life45Serial(state));
+  life45StartupNews(life45Serial(state),oldCompanyCount);
   return years;
 }
 function newGameDay(){
@@ -2566,15 +2588,13 @@ function newGameDay(){
   saveState();
 }
 function catchUp(){
-  var now = Date.now();
-  var last = state.lastSettle || now;
-  var days = (now-last)/(GAME_DAY_SECONDS*1000);
-  if(days < 0.05) return 0;
-  if(days > 400) days = 400;
-  advanceCalendarDays(days);
-  marketDaily(days);
-  settle(days, days < 0.9);
-  return days;
+  if(state.pendingLifeEvents&&state.pendingLifeEvents.length)return 0;
+  var now=Date.now(),last=state.lastSettle||now,days=(now-last)/(GAME_DAY_SECONDS*1000);
+  if(days<0.05)return 0;if(days>400)days=400;
+  var whole=Math.floor(days),frac=days-whole;LIFE45_CATCHUP=true;
+  for(var i=0;i<whole&&!state.dead&&!state.bankrupt;i++){advanceCalendarDays(1);if(state.dead)break;marketDaily(1);settle(1,true);}
+  if(frac>0&&!state.dead&&!state.bankrupt){advanceCalendarDays(frac);marketDaily(frac);settle(frac,true);}
+  LIFE45_CATCHUP=false;return days;
 }
 
 function settle(forcedDays, quiet){
@@ -2588,6 +2608,7 @@ function settle(forcedDays, quiet){
   }
   if(days > 400) days = 400;
   var lines = [];
+  var cashBeforeSettle=state.cash,wealthBeforeSettle=wealth();
 
   var jobInc = Math.round(dailyIncome()*days);
   if(jobInc>0){ state.cash += jobInc; lines.push('دخل شغلك: +'+fmt(jobInc)+' ج.م'); }
@@ -2599,8 +2620,8 @@ function settle(forcedDays, quiet){
     if(a.broken) continue;
     var mult=(1+0.5*(a.level-1))*(1+EMP_BONUS*(a.employees||0));
     inc += Math.round(a.inc*mult*days);
-    cost += Math.round(a.cost*days);
-    var drift = (1+0.08*days) * (1 + (Math.random()*2-1)*a.vol*Math.sqrt(days));
+    cost += Math.round(a.cost*days*life45Mod('operatingCost'));
+    var drift = life45Realistic() ? (1+0.00012*days) * (1 + (Math.random()*2-1)*Math.min(0.025,a.vol*0.25)*Math.sqrt(days))*life45Mod('property') : (1+0.08*days) * (1 + (Math.random()*2-1)*a.vol*Math.sqrt(days));
     a.value = Math.max(0, Math.round(a.value*drift));
     if(Math.random() < 0.02*a.vol*10*days){
       a.broken = true; brokenNow.push(a.name);
@@ -2614,7 +2635,7 @@ function settle(forcedDays, quiet){
     for(var ii=0;ii<INVEST.length;ii++){
       var def=INVEST[ii], v=state.inv[def.k]||0;
       if(v<=0) continue;
-      var factor = 1 + (def.yield||0)*days + (def.vol ? (Math.random()*2-1)*def.vol*Math.sqrt(days) : 0);
+      var factor = 1 + (def.yield||0)*days*(def.k==='certs'?life45Mod('deposit'):1) + (def.vol ? (Math.random()*2-1)*def.vol*Math.sqrt(days) : 0);
       var nv = Math.max(0, Math.round(v*factor));
       state.inv[def.k]=nv;
       if(nv!==v) lines.push(def.name+': '+(nv>v?'+':'')+fmt(nv-v)+' ج.م');
@@ -2622,13 +2643,14 @@ function settle(forcedDays, quiet){
   }
   settleMarkets(days, lines);
   settleStartupCompanies(days, lines);
+  life45CosmicIncome(days,lines);
   teamDaily(days, lines);
   var infInc = influenceIncome()*days, infCost = influenceCost()*days;
   if(infInc){ state.cash += Math.round(infInc); lines.push('دخل المناصب والأصول الضخمة: +'+fmt(infInc)+' ج.م'); }
   if(infCost){ state.cash -= Math.round(infCost); lines.push('مصاريف الأصول الضخمة: -'+fmt(infCost)+' ج.م'); }
 
   var emp = totalEmployees();
-  var salaries = Math.round(emp*EMP_SALARY*days);
+  var salaries = Math.round(emp*EMP_SALARY*days*life45Mod('operatingCost'));
   if(salaries){ state.cash -= salaries; lines.push('رواتب الموظفين ('+emp+'): -'+fmt(salaries)+' ج.م'); }
 
   var fam = Math.round(monthlyExpense()/30*days);
@@ -2650,8 +2672,19 @@ function settle(forcedDays, quiet){
     }
   }
 
+  if(life45Realistic()){
+    var flows=life45ParseFlows(lines);
+    var tax=Math.round(flows.income*0.10),insurance=Math.round(Math.max(0,jobInc)*0.05);
+    var house=Math.round((state.housingRent||12)*(cityOpen()?2:1)*days);
+    var upkeep=Math.round((assetsValue()+realtyValue()+startupMarketValue())*0.000045*days);
+    if(tax){state.cash-=tax;lines.push('ضريبة دخل وأرباح: -'+fmt(tax)+' ج.م');}
+    if(insurance){state.cash-=insurance;lines.push('تأمينات اجتماعية: -'+fmt(insurance)+' ج.م');}
+    if(house){state.cash-=house;lines.push('إيجار السكن: -'+fmt(house)+' ج.م');}
+    if(upkeep){state.cash-=upkeep;lines.push('صيانة الأصول والشركات: -'+fmt(upkeep)+' ج.م');}
+  }
+
   if(state.debt>0){
-    var interest = Math.round(state.debt*0.012*days);
+    var interest = Math.round(state.debt*(life45Realistic()?0.00035:0.012)*days*life45Mod('debtRate'));
     state.debt += interest;
     var pay = Math.min(Math.max(0,state.cash), Math.round(state.debt*0.08*days)+1);
     if(pay>0){ state.cash -= pay; state.debt -= pay; lines.push('سداد جزء من الدين: -'+fmt(pay)+' ج.م'); }
@@ -2673,6 +2706,8 @@ function settle(forcedDays, quiet){
     }
   }
 
+  if(life45Realistic()){var netCash=state.cash-cashBeforeSettle;if(netCash>0){var retained=Math.round(netCash*life45ReturnMultiplier(wealthBeforeSettle));state.cash=cashBeforeSettle+retained;}}
+  life45RecordSettlement(lines,wealthBeforeSettle);
   state.lastSettle = now;
   if(lines.length){
     for(var l=0;l<lines.length;l++) addLog(lines[l]);
@@ -3132,7 +3167,9 @@ function chooseOption(idx){
   var res = win ? opt.w : opt.f;
   var beforeCash = state.cash, base = state.cash;
   var pct = (res.c||0) * cur.card.scale;
+  if(life45Realistic())pct*=pct>=0?0.01:0.20;
   var delta = pct ? Math.round(base*pct) : 0;
+  if(life45Realistic()){var serial=life45Serial(state);if(state.decisionGainSerial!==serial){state.decisionGainSerial=serial;state.decisionGainToday=0;}if(delta>0){var cap=Math.max(250,Math.min(2500,Math.round(Math.max(0,wealth())*0.002)));delta=Math.min(delta,Math.max(0,cap-(state.decisionGainToday||0)));state.decisionGainToday=(state.decisionGainToday||0)+delta;}else if(delta<0){delta=Math.max(delta,-Math.max(1000,Math.round(Math.max(0,wealth())*0.20)));}}
   state.cash = Math.max(0, state.cash + delta);
   var repDelta = opt.r==='high' ? (win?3:-2) : (opt.r==='med' ? (win?2:-1) : (win?1:0));
   state.traits.rep = Math.max(0, Math.min(100, state.traits.rep + repDelta));
@@ -3480,7 +3517,7 @@ function restart(){
   document.getElementById('askok').onclick=function(){
     if(w.parentNode) w.parentNode.removeChild(w);
     try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
-    state=null; absenceLines=[]; ui.tab='game';
+    state=null; absenceLines=[]; ui.tab='day';ui.journalSerial=null;
     render();
   };
   document.getElementById('askno').onclick=function(){ if(w.parentNode) w.parentNode.removeChild(w); };
@@ -3624,7 +3661,7 @@ function renderStart(){
     html += '<button class="age-card" onclick="__gender(\'girl\')"><div class="age-emoji">👧</div>'
           + '<div class="age-name">بنت</div><div class="age-desc">هتتولد بشخصية جديدة: اسم وعمر وعيلة، والباقي بيتولد لوحده.</div></button>';
     html += '</div>';
-    html += '<div class="foot">نسخة 4.4 · اتعملت مخصوص ليك</div>';
+    html += '<div class="foot">نسخة 4.5 · اتعملت مخصوص ليك</div>';
     app.innerHTML = html;
     return;
   }
@@ -3650,7 +3687,7 @@ function renderStart(){
         + '(نجار، مدرس رياضيات، سواق توك توك، صيدلي…). هنصنّفها ونبني عليها رأس المال والدخل والمواقف.</div>';
   html += '<input id="customJob" class="inp" placeholder="اكتب وظيفتك هنا" maxlength="40">';
   html += '<button class="btn" style="margin-top:10px" onclick="__customJob()">اعمل وظيفتي</button></div>';
-  html += '<div class="foot">نسخة 4.4 · اتعملت مخصوص ليك</div>';
+  html += '<div class="foot">نسخة 4.5 · اتعملت مخصوص ليك</div>';
   app.innerHTML = html;
 }
 function jobCardHtml(name, emoji, info, action){
@@ -3711,12 +3748,11 @@ function headerHtml(){
 }
 function navHtml(){
   var items=[
+    {t:'day', i:'📰', n:'اليوم'},
     {t:'game', i:'🎲', n:'اللعبة'},
     {t:'assets', i:'🏠', n:'أصولي'},
     {t:'markets', i:'💹', n:'أسواق'},
-    {t:'team', i:'👥', n:'الفريق'},
-    {t:'influence', i:'🎖️', n:'النفوذ'},
-    {t:'market', i:'📈', n:'السوق'}
+    {t:'team', i:'👥', n:'الفريق'}
   ];
   var html='<div class="bottomnav">';
   for(var i=0;i<items.length;i++){
@@ -3731,10 +3767,10 @@ function navHtml(){
 function moreSheet(){
   var el=document.getElementById('morebox');
   if(el){ el.parentNode.removeChild(el); return; }
-  var navT={game:1,assets:1,markets:1,team:1,influence:1,market:1};
-  var all=[{t:'game',n:'اللعبة'},{t:'assets',n:'أصولي'},{t:'markets',n:'أسواق'},{t:'team',n:'الفريق'},
+  var navT={day:1,game:1,assets:1,markets:1,team:1};
+  var all=[{t:'day',n:'اليوم'},{t:'game',n:'اللعبة'},{t:'assets',n:'أصولي'},{t:'markets',n:'أسواق'},{t:'team',n:'الفريق'},
            {t:'influence',n:'النفوذ'},{t:'market',n:'السوق'},{t:'bank',n:'بنك'},{t:'skills',n:'متجر التطوير'},
-           {t:'origin',n:'أهلي'},{t:'family',n:'عيلتي'}];
+           {t:'origin',n:'أهلي'},{t:'family',n:'عيلتي'},{t:'settings',n:'الإعدادات'}];
   var rest=[];
   for(var z=0;z<all.length;z++){ if(!navT[all[z].t]) rest.push(all[z]); }
   var w=document.createElement('div');
@@ -3746,7 +3782,8 @@ function moreSheet(){
   document.body.appendChild(w);
 }
 function tabsHtml(){
-  return '<div class="tabs"><button class="tab'+(ui.tab==='game'?' on':'')+'" onclick="__tab(\'game\')">اللعبة</button>'
+  return '<div class="tabs"><button class="tab'+(ui.tab==='day'?' on':'')+'" onclick="__tab(\'day\')">اليوم</button>'
+       + '<button class="tab'+(ui.tab==='game'?' on':'')+'" onclick="__tab(\'game\')">اللعبة</button>'
        + '<button class="tab'+(ui.tab==='assets'?' on':'')+'" onclick="__tab(\'assets\')">أصولي</button>'
        + '<button class="tab'+(ui.tab==='origin'?' on':'')+'" onclick="__tab(\'origin\')">أهلي</button>'
        + '<button class="tab'+(ui.tab==='skills'?' on':'')+'" onclick="__tab(\'skills\')">تطوير</button>'
@@ -4205,19 +4242,21 @@ function initStartupMarket(s){
   addStartupYear(s,y);for(var i=0;i<s.startupCompanies.length;i++)ensureStartupFinancials(s.startupCompanies[i]);
 }
 function advanceStartupYear(s,year){
-  var cycle=economyCycle(s,year),companies=s.startupCompanies||[];
+  var cycle=economyCycle(s,year),companies=s.startupCompanies||[],failedCompanies=[];
   for(var i=0;i<companies.length;i++){
     var c=companies[i];if(c.status!=='active'||c.bornYear>=year)continue;
     var seed=(s.seed||1)+year*65537+i*31337+c.id.length*97,r=stableRandom(seed),sectorEffect=0;
     if(cycle.name==='أزمة'&&(c.sector==='غذاء'||c.sector==='دواء'||c.sector==='زراعة'))sectorEffect=0.06;
     if(cycle.name==='أزمة'&&c.sector==='تقنية')sectorEffect=-0.05;
-    var factor=c.profile==='fast'?(1.22+r*0.62):(c.profile==='volatile'?(0.48+r*1.38):(0.92+r*0.30));
-    factor+=cycle.effect+sectorEffect;
+    var factor=life45Realistic()?(0.96+r*0.16+cycle.effect*0.55+sectorEffect)*life45Mod('startup'):(c.profile==='fast'?(1.22+r*0.62):(c.profile==='volatile'?(0.48+r*1.38):(0.92+r*0.30)));
+    if(!life45Realistic())factor+=cycle.effect+sectorEffect;
+    if(state.sectorShock&&state.sectorShock.until>=life45Serial(state)&&state.sectorShock.sector===c.sector)factor*=state.sectorShock.factor;
     var failChance=cycle.name==='أزمة'?(c.profile==='volatile'?0.22:0.08):(c.profile==='volatile'?0.06:0.015);
-    if(r<failChance||factor<0.25){c.status='bankrupt';c.price=0;c.performanceFactor=0;}
+    if(r<failChance||factor<0.25){c.status='bankrupt';c.price=0;c.performanceFactor=0;failedCompanies.push(c.name);}
     else {c.performanceFactor=Math.max(0.35,Math.min(1.8,factor));c.price=Math.max(1,Math.round(c.price*Math.max(0.25,factor)));}
     if(!c.history)c.history=[];c.history.push({year:year,price:c.price});if(c.history.length>12)c.history.shift();
   }
+  if(s===state&&failedCompanies.length)life45BusinessAppend(life45Serial(state),'شركات أعلنت إفلاسها: '+failedCompanies.join('، ')+'؛ الأسهم بقت من غير قيمة.');
   addStartupYear(s,year);
   for(var f=1;f<=10;f++)economyCycle(s,year+f);
 }
@@ -4251,18 +4290,19 @@ function startupPeriodIndex(day){return Math.floor(day/90);}
 function startupQuarterEconomics(c,periodIndex){
   ensureStartupFinancials(c);var year=Math.floor(periodIndex/4)+1,cycle=economyCycle(state,year);
   var seed=(state.seed||1)+periodIndex*104729+c.id.length*499,r=stableRandom(seed),profileMul=c.profile==='fast'?1.08:(c.profile==='volatile'?(0.82+r*0.40):1);
-  var factor=Math.max(0.45,Math.min(1.55,(0.88+r*0.24)+(cycle.effect||0)+(c.performanceFactor-1)*0.25))*profileMul;
+  var factor=life45Realistic()?Math.max(0.65,Math.min(1.18,(0.98+r*0.06)+(cycle.effect||0)*0.35+(c.performanceFactor-1)*0.10))*profileMul*life45Mod('startup'):Math.max(0.45,Math.min(1.55,(0.88+r*0.24)+(cycle.effect||0)+(c.performanceFactor-1)*0.25))*profileMul;
   if(cycle.name==='أزمة'&&c.sector==='تقنية')factor*=0.9;
   var cap=Math.max(1,c.price||1)*(Number(c.sharesOutstanding)||1000000);
   var staff=Math.max(1,Number(c.employees)||1),staffFactor=Math.max(0.65,1+0.025*(staff-(c.baseEmployees||staff)));
   var productivity=1+Math.max(0,Number(c.productivity||1)-1)*0.18,marketing=1+Math.max(0,Number(c.marketingLevel)||0)*0.035;
-  var revenue=cap*0.06*factor*staffFactor*productivity*marketing;
-  var expense=revenue*(c.profile==='volatile'?0.67:0.60)+staff*25000+(Number(c.marketingLevel)||0)*50000;
+  var revenue=cap*(life45Realistic()?0.004:0.06)*factor*staffFactor*productivity*marketing;
+  var expense=(revenue*(c.profile==='volatile'?0.67:0.60)+staff*25000+(Number(c.marketingLevel)||0)*50000)*life45Mod('operatingCost');
   return {year:year,quarter:(periodIndex%4)+1,revenue:revenue,expenses:expense};
 }
 function startupPayQuarter(c,periodIndex,lines){
   var revenue=Math.round(c.quarterRevenue||0),expenses=Math.round(c.quarterExpenses||0),profit=revenue-expenses,rate=Math.max(0,Math.min(90,Number(c.payoutRate)||0)),dividend=Math.round(Math.max(0,profit)*rate/100);
   c.lastQuarter={year:Math.floor(periodIndex/4)+1,quarter:(periodIndex%4)+1,revenue:revenue,expenses:expenses,profit:profit,dividend:dividend};
+  if(startupIsOwner(c))lines.push('تقرير '+c.name+' · إيراد '+fmt(revenue)+' · مصروف '+fmt(expenses)+' · '+(profit>=0?'ربح ':'خسارة ')+fmt(Math.abs(profit))+' ج.م.');
   c.totalDividendsPaid=(c.totalDividendsPaid||0)+dividend;
   var h=state.startupHoldings&&state.startupHoldings[c.id],shares=h?Math.min(Number(h.shares)||0,Number(c.sharesOutstanding)||1000000):0;
   var amount=shares?Math.round(dividend*shares/(Number(c.sharesOutstanding)||1000000)):0;
@@ -4386,6 +4426,8 @@ function startupEconomyHtml(){
   html+='<div class="small muted">المعروض أحدث 18 شركة متاحة، وتظهر مساهماتك الجزئية حتى لو خرجت الشركة من السوق. الشركات المملوكة بالكامل تظهر في قسم شركاتي. قيمة أسهمك: '+fmt(startupMarketValue())+' ج.م.</div></div>';
   var failed=(s.startupCompanies||[]).filter(function(c){return c.status==='bankrupt'&&!startupIsOwner(c);}).slice(-5);
   if(failed.length){html+='<div class="panel"><h3>شركات خرجت من السوق</h3>';for(var b=0;b<failed.length;b++)html+='<div class="kv"><span>'+esc(failed[b].name)+' · سنة '+failed[b].bornYear+'</span><b>أفلست</b></div>';html+='</div>';}
+  html+=life45WorldNewsHtml();
+  html+=life45CosmicHtml();
   return html;
 }
 function buyStartupShares(id,count){
@@ -4477,7 +4519,7 @@ function settleMarkets(days, lines){
     var dk=DISTRICTS[i].k;
     var dd=state.district[dk];
     dd.prev=dd.idx;
-    dd.idx = dd.idx*(1+0.07*days)*(1+(Math.random()*2-1)*DISTRICTS[i].vol*Math.sqrt(days));
+    dd.idx = life45Realistic()?dd.idx*(1+0.00009*days)*(1+(Math.random()*2-1)*DISTRICTS[i].vol*0.25*Math.sqrt(days))*life45Mod('property'):dd.idx*(1+0.07*days)*(1+(Math.random()*2-1)*DISTRICTS[i].vol*Math.sqrt(days));
     if(dd.idx<40) dd.idx=40;
     if(dd.idx>6000) dd.idx=6000;
   }
@@ -4488,7 +4530,7 @@ function settleMarkets(days, lines){
     var ty=mkDef(REALTY_TYPES,p.k), ds=mkDef(DISTRICTS,p.d);
     if(!ty||!ds) continue;
     if(p.rented) rent += propValue(p)*ty.rentRate*ds.rent*days;
-    keep += propValue(p)*REALTY_KEEP_FEE*days;
+    keep += propValue(p)*REALTY_KEEP_FEE*days*life45Mod('operatingCost');
   }
   rent=Math.round(rent); keep=Math.round(keep);
   if(rent){ state.cash+=rent; lines.push('إيجار عقاراتك: +'+fmt(rent)+' ج.م'); }
@@ -4497,7 +4539,7 @@ function settleMarkets(days, lines){
   /* أسعار السوق السوداء */
   for(i=0;i<SMUG.length;i++){
     k=SMUG[i].k;
-    var np=state.smug.price[k]*(1+0.06*days)*(1+(Math.random()*2-1)*SMUG[i].vol*Math.sqrt(days));
+    var np=life45Realistic()?state.smug.price[k]*(1+0.00015*days)*(1+(Math.random()*2-1)*SMUG[i].vol*0.35*Math.sqrt(days))*life45Mod('commodity'):state.smug.price[k]*(1+0.06*days)*(1+(Math.random()*2-1)*SMUG[i].vol*Math.sqrt(days));
     if(np<SMUG[i].base*0.3) np=SMUG[i].base*0.3;
     if(np>SMUG[i].base*40) np=SMUG[i].base*40;
     state.smug.price[k]=np;
@@ -4510,12 +4552,12 @@ function settleMarkets(days, lines){
   }
 
   /* العملات والدهب: الدولار يقود */
-  var dMove=(Math.random()*2-1)*0.012*Math.sqrt(days);
+  var dMove=(Math.random()*2-1)*(life45Realistic()?0.003:0.012)*Math.sqrt(days);
   if(!state.fx.prev) state.fx.prev={};
   for(i=0;i<FX_DEFS.length;i++){
     k=FX_DEFS[i].k;
     state.fx.prev[k]=state.fx.price[k];
-    var pv=state.fx.price[k]*(1+0.05*days)*(1+FX_DEFS[i].corr*dMove+(Math.random()*2-1)*FX_DEFS[i].vol*0.5*Math.sqrt(days));
+    var pv=state.fx.price[k]*(1+(life45Realistic()?0.00012:0.05)*days)*(1+FX_DEFS[i].corr*dMove+(Math.random()*2-1)*FX_DEFS[i].vol*(life45Realistic()?0.2:0.5)*Math.sqrt(days))*life45Mod('commodity');
     if(pv<FX_DEFS[i].base*0.25) pv=FX_DEFS[i].base*0.25;
     if(pv>FX_DEFS[i].base*40) pv=FX_DEFS[i].base*40;
     state.fx.price[k]=pv;
@@ -4733,7 +4775,7 @@ function marketDaily(days){
   for(i=0;i<COM.length;i++){
     k=COM[i];
     var p=state.market.commod[k];
-    p = p*(1+0.05*days)*(1+(Math.random()*2-1)*0.06*Math.sqrt(days));
+    p = life45Realistic()?p*(1+0.0001*days)*(1+(Math.random()*2-1)*0.015*Math.sqrt(days))*life45Mod('commodity'):p*(1+0.05*days)*(1+(Math.random()*2-1)*0.06*Math.sqrt(days));
     if(p<50) p=50;
     state.market.commod[k]=Math.round(p);
     var h=state.market.hist[k]||[];
@@ -4915,8 +4957,8 @@ function upgradeCompany(){
 }
 function teamDaily(days, lines){
   if(!state.team.length && !state.company.manager) return;
-  var inc = Math.round(teamProd()*days);
-  var sal = Math.round(teamSalary()*days);
+  var inc = Math.round(teamProd()*days*life45Mod('work'));
+  var sal = Math.round(teamSalary()*days*life45Mod('operatingCost'));
   var net = inc - sal;
   state.cash += net;
   state.company.rep = Math.max(0, Math.min(100, (state.company.rep||50) + (net>0?1:-2)));
@@ -5273,7 +5315,11 @@ function renderGame(){
   if(!state.result && !state.current && ui.tab==='game') ensureCard();
   var html = headerHtml() + tabsHtml();
   var main='', side='';
-  if(ui.tab==='family'){
+  if(ui.tab==='day'){
+    main += life45DailyPageAlias();
+  } else if(ui.tab==='settings'){
+    main += life45SettingsHtml();
+  } else if(ui.tab==='family'){
     main += familyHtml();
   } else if(ui.tab==='assets'){
     main += assetsTabHtml();
@@ -5307,7 +5353,7 @@ function renderGame(){
         + (hasSide?'<div class="col-side">'+side+'</div>':'') + '</div>';
   html += navHtml();
   html += '<button class="btn ghost" onclick="__restart()">ابدأ من الأول (يمسح التقدم)</button>';
-  html += '<div class="foot">تقدمك محفوظ على جهازك · نسخة 4.4</div>';
+  html += '<div class="foot">تقدمك محفوظ على جهازك · نسخة 4.5</div>';
   app.innerHTML = html;
   app.className='wrap fade';
   setTimeout(function(){ app.className='wrap'; }, 20);
@@ -5341,6 +5387,7 @@ function startJob(id){
   var p = ui.pending || generateCharacter('boy');
   ui.age = p.ageId;
   state = newState(p.ageId, info, p.name, p.origin);
+  life45DailyInitialize(state,true);ui.tab='day';ui.journalSerial=null;
   addLog('بدأت كـ '+info.name+' ('+AGES[p.ageId].name+') بـ '+fmt(state.cash)+' ج.م.');
   saveState(); render(); window.scrollTo(0,0);
 }
@@ -5377,19 +5424,20 @@ function startCustom(){
   var p = ui.pending || generateCharacter('boy');
   ui.age = p.ageId;
   state = newState(p.ageId, info, p.name, p.origin);
+  life45DailyInitialize(state,true);ui.tab='day';ui.journalSerial=null;
   addLog('بدأت كـ '+info.name+' ('+AGES[p.ageId].name+') بـ '+fmt(state.cash)+' ج.م.');
   saveState(); render(); window.scrollTo(0,0);
 }
 function resumeGame(){
   var s=loadState();
   if(!s) return;
-  state=s; catchUp(); render(); window.scrollTo(0,0);
+  state=s;life45DailyInitialize(state,false);ui.tab='day';ui.journalSerial=null;catchUp();render();window.scrollTo(0,0);
 }
 function setTab(t){
   if(ui.tab!==t){
     try{ history.pushState({tab:t}, '', '#'+t); }catch(e){}
   }
-  ui.tab=t; render(); window.scrollTo(0,0);
+  ui.tab=t;if(t==='day'&&!ui.journalSerial)ui.journalSerial=life45Serial(state); render(); window.scrollTo(0,0);
 }
 function backToTab(t){ ui.tab=t; render(); window.scrollTo(0,0); }
 window.onpopstate=function(ev){
@@ -5602,7 +5650,7 @@ function tick(){
     if(bar) bar.style.width=Math.round((state.gmin||0)/1440*1000)/10+'%';
     var pl=document.getElementById('phaseleft');
     if(pl) pl.textContent=hms(phaseLeftSec());
-    var paused = !!(state.current || state.result);
+    var paused = !!(state.current || state.result || (state.pendingLifeEvents&&state.pendingLifeEvents.length));
     if(!state.dead && !paused){
       var adv=GAME_MIN_PER_SEC*(state.speed||1);
       var guard=0;
@@ -5706,10 +5754,140 @@ window.__will=setWillPercent;
 window.__succession=function(id){continueAsHeir(id,'death');};
 window.__closeAbsence=closeAbsence;
 
+/* 4.5: daily journal, life/world events, cosmic endgame, and realism controls. */
+var LIFE45_CATCHUP=false;
+var LIFE45_WEEKDAYS=['الأحد','الاتنين','التلات','الأربعاء','الخميس','الجمعة','السبت'];
+function life45Serial(s){s=s||state;return Math.max(1,((Number(s.yearNo)||1)-1)*DAYS_PER_YEAR+(Number(s.gday)||1));}
+function life45Date(serial){var s=Math.max(1,Math.floor(Number(serial)||1)),day=((s-1)%DAYS_PER_YEAR)+1;return {serial:s,year:Math.floor((s-1)/DAYS_PER_YEAR)+1,day:day,month:Math.floor((day-1)/30)+1,monthDay:((day-1)%30)+1,weekday:LIFE45_WEEKDAYS[(s-1)%7]};}
+function life45DateTitle(serial){var d=life45Date(serial);return 'السنة '+d.year+' · الشهر '+d.month+' · يوم '+d.monthDay+' · '+d.weekday;}
+function life45FindRecord(s,serial){var a=s.dailyJournal||[];for(var i=a.length-1;i>=0;i--)if(a[i].serial===serial)return a[i];return null;}
+function life45EnsureRecord(s,serial){var r=life45FindRecord(s,serial);if(r)return r;var d=life45Date(serial);r={serial:d.serial,year:d.year,day:d.day,month:d.month,monthDay:d.monthDay,weekday:d.weekday,title:life45DateTitle(serial),openingCash:Math.round(s.cash||0),openingWealth:Math.round(wealth()),cash:Math.round(s.cash||0),wealth:Math.round(wealth()),income:0,expenses:0,netChange:0,entries:[],personal:[],world:[],business:[]};s.dailyJournal.push(r);s.dailyJournal.sort(function(a,b){return a.serial-b.serial;});if(s.dailyJournal.length>7200)s.dailyJournal.splice(0,s.dailyJournal.length-7200);return r;}
+function life45Append(s,serial,kind,text){if(!s.dailyJournal)s.dailyJournal=[];var r=life45EnsureRecord(s,serial);if(!r[kind])r[kind]=[];r[kind].push(String(text));return r;}
+function life45PersonalAppend(serial,text){life45Append(state,serial,'personal',text);}
+function life45WorldAppend(serial,text){life45Append(state,serial,'world',text);}
+function life45BusinessAppend(serial,text){life45Append(state,serial,'business',text);}
+function life45Clamp(n,min,max){return Math.max(min,Math.min(max,Number(n)||0));}
+function life45ParseFlows(lines){var income=0,expenses=0;for(var i=0;i<(lines||[]).length;i++){var m=String(lines[i]).match(/(?:^|\s)([+-])([0-9,]+)\s*ج\.م/);if(!m)continue;var v=parseInt(m[2].replace(/,/g,''),10)||0;if(m[1]==='+')income+=v;else expenses+=v;}return {income:income,expenses:expenses};}
+function life45RecordSettlement(lines,beforeWealth){var r=life45EnsureRecord(state,life45Serial(state)),flow=life45ParseFlows(lines);r.income+=flow.income;r.expenses+=flow.expenses;r.cash=Math.round(state.cash||0);r.wealth=Math.round(wealth());r.netChange=r.wealth-r.openingWealth;for(var i=0;i<(lines||[]).length;i++){var line=String(lines[i]);if(/تقرير |توزيعات |شركة|شركات|مشروعات الفضاء/.test(line))r.business.push(line);else r.entries.push(line);}if(r.business.length>80)r.business.splice(0,r.business.length-80);if(r.entries.length>80)r.entries.splice(0,r.entries.length-80);if(!state.firstMillionGameYear&&wealth()>=1000000)state.firstMillionGameYear=state.yearNo;}
+function life45Mod(key){var a=state&&state.worldModifiers?state.worldModifiers[key]:null;if(!a)return 1;if(a.until<life45Serial(state))return 1;return Number(a.factor)||1;}
+function life45SetMod(key,factor,days,baseSerial){if(!state.worldModifiers)state.worldModifiers={};state.worldModifiers[key]={factor:factor,until:(baseSerial||life45Serial(state))+days};}
+function life45Realistic(){return !state||state.economyMode!=='fast';}
+function life45ReturnMultiplier(w){if(!life45Realistic())return 1;var v=Math.max(0,Number(w)||0);return Math.max(0.08,1/(1+v/2000000));}
+function life45CosmicUnlocked(){return !!state&&goalProgress().index>=9;}
+function life45AddWorldEvent(serial,forced){
+  var pool=[
+    {id:'crisis',w:8,title:'ركود اقتصادي',text:'الطلب هدي والناس بقت بتشتري بحذر. الشركات والأصول اتأثرت، والدخل هيبقى أضعف شوية لمدة 3 شهور.',mods:{work:0.85,startup:0.82,assetIncome:0.88,operatingCost:1.12},shock:0.88},
+    {id:'inflation',w:8,title:'موجة غلاء',text:'أسعار الأساسيات زادت. التضخم والإيجارات والمصاريف اتحركوا لفوق، فخلي بالك من السيولة.',mods:{operatingCost:1.14,commodity:1.10},inflation:0.025},
+    {id:'rate',w:7,title:'قرار فايدة',text:'الفايدة زادت. الودائع بتدي عائد أعلى شوية، بس الديون بقت أتقل.',mods:{deposit:1.35,debtRate:1.3},days:90},
+    {id:'war',w:4,title:'توتر عالمي',text:'تعطل شحن وارتفاع تكلفة الوقود خلى قطاعات النقل والطاقة تتضغط، والسلع غليت.',mods:{commodity:1.22,operatingCost:1.18,work:0.92},days:90},
+    {id:'property',w:7,title:'طفرة عقارية',text:'طلب جديد دخل مناطق عقارية، فقيمة العقارات والإيجارات طلعت. الشركات تستفيد بدرجات مختلفة.',mods:{property:1.15,assetIncome:1.04},days:120},
+    {id:'crash',w:3,title:'انهيار بورصة',text:'موجة بيع قوية ضربت أسهم الشركات والصناديق. قيمة الاستثمار انخفضت بوضوح، وممكن تحتاج وقت عشان تتعافى.',mods:{startup:0.78,assetIncome:0.9},shock:0.72,days:120},
+    {id:'disaster',w:2,title:'كارثة طبيعية',text:'سيول وأضرار في طرق ومخازن رفعت تكلفة الإصلاح وعطلت جزء من الشغل.',mods:{operatingCost:1.25,work:0.9,startup:0.9},shock:0.92,days:60},
+    {id:'invention',w:6,title:'اختراع يغير السوق',text:'اختراع جديد خلى الإنتاج أسرع في قطاعات التقنية والطاقة. الشركات اللي تلحقه فرصتها أعلى.',mods:{startup:1.18,work:1.06,assetIncome:1.08},days:120,sector:'تقنية'},
+    {id:'harvest',w:6,title:'موسم زراعي قوي',text:'المحصول وفير وأسعار الغذاء استقرت. الزراعة والغذاء اتحسنوا لكن أرباحهم محدودة بسبب المنافسة.',mods:{startup:1.08,operatingCost:0.97},days:60,sector:'زراعة'},
+    {id:'severe',w:1,title:'أزمة مالية حادة',text:'انهيار ائتمان واسع ضرب السيولة والأسهم والعقارات. قيمة محفظتك نزلت للنص تقريبًا، والدخل أضعف فترة طويلة.',mods:{work:0.72,startup:0.68,assetIncome:0.78,operatingCost:1.3},shock:0.5,days:180},
+    {id:'logistics',w:6,title:'اختراع لوجستي',text:'تقنية شحن جديدة قللت وقت النقل وتكلفته. التوريد أسرع والشركات تستفيد من الكفاءة.',mods:{work:1.05,startup:1.12,operatingCost:0.94},days:90,sector:'نقل'},
+    {id:'credit',w:5,title:'تيسير ائتماني',text:'البنوك سهّلت التمويل. فرص النمو زادت، بس الاقتراض لسه محتاج حساب.',mods:{deposit:0.92,debtRate:0.9,startup:1.08},days:90}
+  ];
+  if(forced)pool=pool.filter(function(x){return x.id!=='severe'&&x.id!=='crash'&&x.id!=='disaster';});
+  var total=0;for(var i=0;i<pool.length;i++)total+=pool[i].w;var roll=Math.random()*total,ev=pool[0];for(var j=0;j<pool.length;j++){roll-=pool[j].w;if(roll<=0){ev=pool[j];break;}}
+  var d=life45Date(serial),r=life45EnsureRecord(state,serial);if(!state.worldNews)state.worldNews=[];
+  var wealthBeforeWorld=wealth(),cashBeforeWorld=state.cash;
+  var actualDays=ev.days||90,mods=ev.mods||{};for(var k in mods)if(mods.hasOwnProperty(k))life45SetMod(k,mods[k],actualDays,serial);
+  if(ev.inflation)state.infl=Math.max(1,(state.infl||1)*(1+ev.inflation));
+  if(ev.sector){state.sectorShock={sector:ev.sector,factor:ev.id==='invention'?1.3:1.15,until:serial+actualDays};}
+  if(ev.shock){var f=ev.shock;if(ev.id==='severe'){life45ScalePortfolio(f);}else if(ev.id==='crash'){for(var c=0;c<(state.startupCompanies||[]).length;c++)state.startupCompanies[c].price=Math.max(1,Math.round(state.startupCompanies[c].price*f));if(state.funds)for(var fk in state.funds)if(state.funds.hasOwnProperty(fk))state.funds[fk]=Math.round(state.funds[fk]*f);}
+    else if(ev.id==='crisis'){for(var ai=0;ai<(state.assets||[]).length;ai++)state.assets[ai].value=Math.round((state.assets[ai].value||0)*f);for(var si=0;si<(state.startupCompanies||[]).length;si++)state.startupCompanies[si].price=Math.max(1,Math.round(state.startupCompanies[si].price*f));}}
+  if(ev.id==='property'){for(var di=0;di<DISTRICTS.length;di++)state.district[DISTRICTS[di].k].idx=Math.min(6000,Math.round(state.district[DISTRICTS[di].k].idx*1.12));}
+  if(ev.id==='inflation'){state.housingRent=Math.round((state.housingRent||12)*1.12);}
+  var line='خبر عالمي: '+ev.title+' — '+ev.text;r.world.push(line);r.cash=Math.round(state.cash||0);r.wealth=Math.round(wealth());r.netChange=r.wealth-r.openingWealth;if(r.wealth<wealthBeforeWorld)r.entries.push('تأثير مباشر للخبر على قيمة الأصول والثروة: −'+fmt(wealthBeforeWorld-r.wealth)+' ج.م.');state.worldNews.unshift({serial:serial,title:ev.title,text:ev.text,id:ev.id});if(state.worldNews.length>120)state.worldNews.length=120;addLog(line);return ev;
+}
+function life45ScalePortfolio(f){
+  if(!state)return;var factor=Math.max(0,Math.min(1,f));state.cash=Math.round((state.cash||0)*factor);if(state.bank)state.bank.balance=Math.round((state.bank.balance||0)*factor);
+  for(var i=0;i<(state.assets||[]).length;i++)state.assets[i].value=Math.round((state.assets[i].value||0)*factor);
+  if(state.inv)for(var k in state.inv)if(state.inv.hasOwnProperty(k))state.inv[k]=Math.round((state.inv[k]||0)*factor);
+  if(state.funds)for(var fk in state.funds)if(state.funds.hasOwnProperty(fk))state.funds[fk]=Math.round((state.funds[fk]||0)*factor);
+  if(state.realty&&state.realty.length){for(var d=0;d<DISTRICTS.length;d++){var key=DISTRICTS[d].k;state.district[key].idx=Math.max(40,Math.round(state.district[key].idx*factor));}}
+  for(var c=0;c<(state.startupCompanies||[]).length;c++)state.startupCompanies[c].price=Math.max(1,Math.round(state.startupCompanies[c].price*factor));
+  for(var x=0;x<(state.cosmicProjects||[]).length;x++)state.cosmicProjects[x].value=Math.round((state.cosmicProjects[x].value||0)*factor);
+}
+function life45NewPersonalEvent(serial){
+  var s=state,r=life45EnsureRecord(s,serial),origin=s.origin||{},siblings=origin.siblings||[],person=pick(PEOPLE),familyName=siblings.length?pick(siblings).name:(origin.mother?origin.mother.name:person);
+  var eligible=['illness','accident','inheritance','conflict','betrayal','travel','school'];
+  if(!spouse()&&(s.ageNum||20)>=20&&wealth()>=MARRIAGE_MIN_WEALTH)eligible.push('marriage');
+  if(spouse())eligible.push('divorce');if(spouse()&&kids().length<6)eligible.push('baby');if(origin.father&&origin.father.alive!==false)eligible.push('relative');
+  var kind=pick(eligible),cash=Math.max(100,Math.min(6000,Math.round(Math.max(1000,s.cash||0)*(0.02+Math.random()*0.05)))),bonus=Math.max(100,Math.min(9000,Math.round(Math.max(2000,wealth())*(0.006+Math.random()*0.014))));
+  var options=[],title='',story='',actor=familyName;
+  if(kind==='illness'){title=pick(['وعكة صحية','تعب مفاجئ','محتاج تكشف']);story=pick(['النهارده '+actor+' اشتكى من سخونية وتعب، والدكتور قال محتاج متابعة.','في نص اليوم '+actor+' حس بدوخة، والعيادة قالت العلاج بدري أحسن.','قريبك '+actor+' بقاله يومين تعبان ومش عارف يروح لدكتور لوحده.']);options=[{label:'كشف وعلاج كامل · '+fmt(cash)+' ج.م',result:'دفعت للكشف والعلاج واطمنتوا بدري.',effects:{cash:-cash,health:3,happiness:2,relationships:3}},{label:'علاج بسيط ونراقب',result:'اخترت علاج بسيط ومتابعة قريبة.',effects:{cash:-Math.max(50,Math.round(cash*.25)),health:1,happiness:0,relationships:1}},{label:'نستنى يومين',result:'استنيت، والمشكلة طولت شوية.',effects:{cash:0,health:-5,happiness:-3,relationships:-2}}];}
+  else if(kind==='accident'){title=pick(['خبطة على الطريق','حادثة صغيرة','مشكلة في الطريق']);story=pick(['عربيتك خبطت في مطب وانت راجع من الشغل، ومفيش إصابة خطيرة بس فيه تصليح.','واحد من الفريق اتصاب إصابة بسيطة في شغل تحميل.','حصلت خبطة في الطريق وخوفت العيلة، ومحتاجين قرار سريع.']);options=[{label:'صلّح واطمن على الكل · '+fmt(cash)+' ج.م',result:'صلحت الضرر وخليت حد يطمن على المصابين.',effects:{cash:-cash,health:2,happiness:2,rep:1,relationships:2}},{label:'تصليح مؤقت',result:'وفرت في الإصلاح بس هتحتاج تراجع الشغل تاني.',effects:{cash:-Math.round(cash*.35),health:0,happiness:-1,rep:0,relationships:0}},{label:'أجل التصليح',result:'الضرر فضل موجود وكلفك راحة بالك.',effects:{cash:0,health:-2,happiness:-4,rep:-1,relationships:-1}}];}
+  else if(kind==='marriage'){title=pick(['خطوة جواز','اتفاق على الجواز','فرصة ارتباط جدية']);story='اتعرفت على حد مناسب عن طريق '+person+'، والكلام بقى جدي. الجواز محتاج مصاريف ووقت، ومفيش ضمان إن التفاهم يكمل.';options=[{label:'نتقدم رسمي · '+fmt(cash)+' ج.م',result:'اتقدمتوا رسمي وبدأتوا حياة جديدة.',effects:{cash:-cash,health:0,happiness:7,rep:2,relationships:7},action:'marry'},{label:'نتعرف أكتر من غير استعجال',result:'اخدتوا وقتكم وعلاقتكم اتحسنت بهدوء.',effects:{cash:-Math.round(cash*.1),health:0,happiness:2,rep:0,relationships:3}},{label:'أعتذر باحترام',result:'أنهيت الموضوع من غير خناقة.',effects:{cash:0,health:0,happiness:0,rep:1,relationships:0}}];}
+  else if(kind==='divorce'){title=pick(['خلاف كبير بين الزوجين','العلاقة محتاجة قرار','توتر في البيت']);story='الخلاف بينك وبين '+spouse().name+' كبر بعد ضغط المصاريف والشغل، وكل طرف حاسس إن التاني مش سامعه.';options=[{label:'نحاول نصلحها ونتكلم',result:'قعدتوا تتكلموا واتفقتم على خطوات أهدى.',effects:{cash:-Math.round(cash*.3),health:0,happiness:4,rep:0,relationships:5}},{label:'نطلب مساعدة حد موثوق',result:'وسيط من العيلة ساعدكم تسمعوا بعض.',effects:{cash:-Math.round(cash*.45),health:1,happiness:3,rep:0,relationships:4}},{label:'ننهي الجواز بهدوء',result:'اتطلقتوا من غير فضايح، بس الصدمة كانت صعبة.',effects:{cash:-cash,health:-1,happiness:-8,rep:-2,relationships:-8},action:'divorce'}];}
+  else if(kind==='baby'){title=pick(['مولود جديد','خبر حمل في العيلة','استعداد لطفل']);story='وصل خبر إن العيلة هتكبر. الطفل فرحة، لكن محتاج متابعة ومصاريف ومسؤولية جديدة.';options=[{label:'نستعد ونتابع كويس · '+fmt(cash)+' ج.م',result:'استعديتوا للطفل وبدأت متابعة طبية.',effects:{cash:-cash,health:1,happiness:8,rep:0,relationships:5},action:'baby'},{label:'نجهز الأساسيات بس',result:'وفرتوا الأساسيات واتفقتم تساعدوا بعض.',effects:{cash:-Math.round(cash*.4),health:0,happiness:5,rep:0,relationships:3},action:'baby'},{label:'نأجل القرار ونسأل دكتور',result:'اتأكدتوا من التفاصيل قبل أي خطوة.',effects:{cash:-Math.round(cash*.15),health:0,happiness:1,rep:0,relationships:1}}];}
+  else if(kind==='relative'){title=pick(['وفاة قريب','خبر وفاة في العيلة','فقدان حد عزيز']);story='وصل خبر وفاة '+actor+' بعد فترة تعب. العيلة محتاجة وجودك ومساندتك.';options=[{label:'أقف مع العيلة وأشارك في العزا',result:'كنت جنب أهلك وسندتهم في وقت صعب.',effects:{cash:-Math.round(cash*.25),health:-1,happiness:-6,rep:1,relationships:6},action:'relativeDeath'},{label:'أبعت مساعدة واطمن عليهم',result:'بعت مساعدة واتصلت بالعيلة.',effects:{cash:-Math.round(cash*.45),health:0,happiness:-4,rep:0,relationships:3},action:'relativeDeath'},{label:'أكتفي باتصال',result:'عزيتهم من بعيد، لكن حسوا إنك مش موجود.',effects:{cash:0,health:0,happiness:-4,rep:-1,relationships:-3},action:'relativeDeath'}];}
+  else if(kind==='inheritance'){title=pick(['ميراث بسيط','حق عائلي وصل','نصيب من تركة']);story='العيلة رتبت ورق تركة قديمة، وطلع ليك نصيب صغير بعد مصاريف الورق. القرار هل تاخده كله ولا تسيب جزء للعيلة.';options=[{label:'استلم نصيبي · +'+fmt(bonus)+' ج.م',result:'استلمت حقك واتسجلت التفاصيل.',effects:{cash:bonus,health:0,happiness:2,rep:0,relationships:-1}},{label:'أسيب نصه للعيلة',result:'قسمت نصيبك مع العيلة وكسبت تقديرهم.',effects:{cash:Math.round(bonus*.5),health:0,happiness:3,rep:1,relationships:4}},{label:'أسيب حقي كله',result:'سيبت الميراث للعيلة، ورضيت بقرارك.',effects:{cash:0,health:0,happiness:1,rep:1,relationships:2}}];}
+  else if(kind==='conflict'){title=pick(['خلاف عائلي','عتاب من البيت','زعل بينك وبين قريب']);story=actor+' زعل منك عشان غبت عن مناسبة، وكل ما الخلاف يكبر العلاقة بتتأثر.';options=[{label:'أزورهم وأتكلم بصراحة',result:'اتكلمتوا واتفقتم تبدأوا صفحة جديدة.',effects:{cash:-Math.round(cash*.1),health:0,happiness:2,rep:0,relationships:5}},{label:'أبعت اعتذار ومساعدة',result:'اعتذارك خفف الزعل.',effects:{cash:-Math.round(cash*.2),health:0,happiness:1,rep:1,relationships:3}},{label:'أسيب الموضوع يهدى',result:'الوقت هدى الخلاف شوية لكنه ماحلّوش.',effects:{cash:0,health:0,happiness:-2,rep:-1,relationships:-3}}];}
+  else if(kind==='betrayal'){title=pick(['صاحبك خذلك','مصلحة كشفت صاحب','صديق نقل كلامك']);story='صاحبك '+person+' كشف كلام خاص عشان يكسب رضا ناس تانية. إنت محتاج تقرر تواجهه ولا تحمي نفسك.';options=[{label:'أواجهه وأحط حدود',result:'واجهته بهدوء وحميت أسرارك.',effects:{cash:0,health:0,happiness:-1,rep:1,relationships:-2}},{label:'أقطع التعامل فورًا',result:'بعدت عن الشخص، وارتحت من الاحتكاك.',effects:{cash:0,health:1,happiness:1,rep:0,relationships:-4}},{label:'أسمع منه الأول',result:'سمعت روايته قبل ما تحكم.',effects:{cash:0,health:0,happiness:0,rep:0,relationships:1}}];}
+  else if(kind==='school'){title=pick(['مشكلة في مدرسة ابنك','المدرسة كلمتك','مصاريف دراسة مفاجئة']);var kid=kids()[0];story=(kid?'ابنك '+kid.name:'حد من عيلتك')+' جاب نتيجة ضعيفة والمدرسة قالت محتاج متابعة قبل الامتحان الجاي.';options=[{label:'دروس ومتابعة · '+fmt(cash)+' ج.م',result:'تابعته وساعدته يلحق اللي فاته.',effects:{cash:-cash,health:0,happiness:3,rep:1,relationships:4},action:'school'},{label:'أذاكر معاه بنفسي',result:'قعدتوا تذاكروا وبدأ يرجع يثق في نفسه.',effects:{cash:-Math.round(cash*.08),health:0,happiness:2,rep:0,relationships:5},action:'school'},{label:'نأجل ونشوف بعدين',result:'التأجيل زود توتره قبل الامتحان.',effects:{cash:0,health:0,happiness:-4,rep:0,relationships:-2}}];}
+  else {title=pick(['فرصة سفر','عرض شغل في مدينة تانية','دعوة لمقابلة بره البلد']);story='صاحبك '+person+' عرفك على فرصة سفر لشغل مؤقت في '+pick(CITIES)+'. محتاج تدفع تجهيزات ومش مضمون الدخل.';options=[{label:'أسافر وأجرب · '+fmt(cash)+' ج.م',result:'سافرت وجربت فرصة جديدة واكتسبت خبرة.',effects:{cash:-cash,health:-1,happiness:4,rep:2,relationships:-1}},{label:'أفاوض على مقدم',result:'طلبت مقدم قبل ما توافق، وحميت نفسك من مصاريف زيادة.',effects:{cash:-Math.round(cash*.2),health:0,happiness:1,rep:1,relationships:0}},{label:'أرفض دلوقتي',result:'رفضت وحافظت على فلوسك وعلاقاتك القريبة.',effects:{cash:0,health:0,happiness:-1,rep:0,relationships:1}}];}
+  var e={id:'life45_'+serial+'_'+(s.lifeEventCount||0),serial:serial,kind:kind,title:title,story:story,actor:actor,options:options,resolved:false};s.lifeEventCount=(s.lifeEventCount||0)+1;return e;
+}
+function life45QueueEvent(serial){if(!state.pendingLifeEvents)state.pendingLifeEvents=[];var ev=life45NewPersonalEvent(serial);state.pendingLifeEvents.push(ev);life45PersonalAppend(serial,'حدث شخصي: '+ev.title+' — '+ev.story);return ev;}
+function life45ApplyAction(e,o){var action=o&&o.action;if(action==='marry'&&!spouse()){var nm=pick(FEMALE_NAMES);state.family.push({name:nm,role:'زوجة',age:Math.round(rnd(20,28)),frac:0});state.traits.family=Math.min(100,(state.traits.family||50)+5);}if(action==='divorce'){var sp=spouse();if(sp){state.family.splice(state.family.indexOf(sp),1);}}if(action==='baby'&&spouse()&&kids().length<6){var boy=Math.random()<.5,nm=pick(boy?MALE_NAMES:FEMALE_NAMES);state.family.push({name:nm,role:boy?'ابن':'بنت',age:0,frac:0});ensureFamilyTree(state);}if(action==='relativeDeath'&&state.origin){var relatives=[state.origin.father,state.origin.mother].concat(state.origin.siblings||[]),target=null;for(var ri=0;ri<relatives.length;ri++)if(relatives[ri]&&relatives[ri].name===e.actor){target=relatives[ri];break;}if(target){target.alive=false;var node=familyNodeFor(state,target);if(node){node.alive=false;node.deathYear=state.yearNo;node.deathAge=node.age;}}}if(action==='school'&&kids().length)kids()[0].edu=Math.min(100,(kids()[0].edu||0)+4);}
+function life45ResolveEvent(id,index){if(!state||!state.pendingLifeEvents)return;var q=state.pendingLifeEvents,at=-1;for(var i=0;i<q.length;i++)if(q[i].id===id){at=i;break;}if(at<0)return;var e=q[at],o=e.options[index];if(!o)return;var f=o.effects||{},cash=Math.round(Number(f.cash)||0);if(cash<0){var due=-cash;if(balance()<due){var short=due-balance();payAmount(balance(),'حدث '+e.title);state.debt=(state.debt||0)+short;}else payAmount(due,'حدث '+e.title);}else if(cash>0)state.cash+=cash;life45ApplyAction(e,o);for(var k of ['health','happiness','rep','relationships'])if(f[k])state.traits[k]=life45Clamp((state.traits[k]||50)+f[k],0,100);e.resolved=true;e.choice=o.label;e.result=o.result;e.effects=f;life45PersonalAppend(e.serial,'الاختيار: '+o.label+' — '+o.result+' ('+(cash<0?'−':'')+fmt(Math.abs(cash))+' ج.م، صحة '+(f.health||0)+'، سعادة '+(f.happiness||0)+'، سمعة '+(f.rep||0)+'، علاقات '+(f.relationships||0)+').');var rec=life45FindRecord(state,e.serial);if(rec){rec.cash=Math.round(state.cash||0);rec.wealth=Math.round(wealth());rec.netChange=rec.wealth-rec.openingWealth;if(cash>0)rec.income+=cash;else if(cash<0)rec.expenses+=-cash;}q.splice(at,1);addLog('حدث شخصي — '+e.title+': '+o.result);saveState();render();}
+function life45DailyInitialize(s,isNew,skipInitialEvents){
+  if(!s.dailyJournal)s.dailyJournal=[];
+  if(!s.pendingLifeEvents)s.pendingLifeEvents=[];
+  if(!s.worldNews)s.worldNews=[];
+  if(!s.worldModifiers)s.worldModifiers={};
+  if(!s.cosmicProjects)s.cosmicProjects=[];
+  if(!s.economyMode)s.economyMode='realistic';
+  if(!s.housingRent)s.housingRent=12;
+  if(!s.wageFactor)s.wageFactor=1;
+  if(!s.lifeEventCount)s.lifeEventCount=0;
+  if(!s.millionBaselineChecked){s.millionBaselineChecked=true;if(wealth()>=1000000&&!s.firstMillionGameYear)s.firstMillionBefore45=true;}
+  var serial=life45Serial(s),had=life45FindRecord(s,serial);
+  if(!had){var d=life45Date(serial),r={serial:serial,year:d.year,day:d.day,month:d.month,monthDay:d.monthDay,weekday:d.weekday,title:life45DateTitle(serial),openingCash:Math.round(s.cash||0),openingWealth:Math.round(wealth()),cash:Math.round(s.cash||0),wealth:Math.round(wealth()),income:0,expenses:0,netChange:0,entries:[],personal:[],world:[],business:[]};s.dailyJournal.push(r);if(!isNew)r.entries.push('بدأ دفتر اليوم مع نسخة 4.5؛ النسخ القديمة ماكانتش بتسجل تفاصيل يومية.');}
+  if(skipInitialEvents){if(!s.nextPersonalEventDay)s.nextPersonalEventDay=serial+4;return;}
+  if(!s.initialDayEvents){life45AddWorldEvent(serial,true);if((s.startupCompanies||[]).length)life45BusinessAppend(serial,'شركات السنة الأولى ظهرت في السوق.');life45QueueEvent(serial);s.nextPersonalEventDay=serial+4+Math.floor(Math.random()*4);s.initialDayEvents=true;}
+  if(!s.nextPersonalEventDay)s.nextPersonalEventDay=serial+4;
+}
+function life45ProcessRange(startSerial,endSerial){if(!state||endSerial<startSerial)return;for(var serial=startSerial;serial<=endSerial;serial++){var rec=life45EnsureRecord(state,serial),before=(state.startupCompanies||[]).length;if(serial===1||((life45Date(serial).monthDay===1)&&serial>1))life45AddWorldEvent(serial,false);if(serial>=Number(state.nextPersonalEventDay||0)){var ev=life45QueueEvent(serial);state.nextPersonalEventDay=serial+4+Math.floor(Math.random()*5);if(LIFE45_CATCHUP)life45AutoResolveEvent(ev);}if((state.startupCompanies||[]).length>before)life45BusinessAppend(serial,'ظهرت شركات ناشئة جديدة في سوق السنة '+life45Date(serial).year+'.');}}
+function life45AutoResolveEvent(e){if(!e||!e.options||!e.options.length)return;var best=0,score=-Infinity;for(var i=0;i<e.options.length;i++){var f=e.options[i].effects||{},v=(Number(f.cash)||0)*0.01+(Number(f.health)||0)*12+(Number(f.happiness)||0)*9+(Number(f.rep)||0)*7+(Number(f.relationships)||0)*8;if(v>score){score=v;best=i;}}var o=e.options[best],f=o.effects||{},cash=Math.round(Number(f.cash)||0);if(cash<0){var due=-cash;if(balance()<due){var short=due-balance();payAmount(balance(),'حدث '+e.title);state.debt=(state.debt||0)+short;}else payAmount(due,'حدث '+e.title);}else if(cash>0)state.cash+=cash;life45ApplyAction(e,o);['health','happiness','rep','relationships'].forEach(function(k){if(f[k])state.traits[k]=life45Clamp((state.traits[k]||50)+f[k],0,100);});e.resolved=true;e.choice=o.label;e.result=o.result;life45PersonalAppend(e.serial,'أثناء غيابك: '+o.result+' ('+o.label+').');var ix=state.pendingLifeEvents.indexOf(e);if(ix>=0)state.pendingLifeEvents.splice(ix,1);var r=life45FindRecord(state,e.serial);if(r){r.cash=Math.round(state.cash||0);r.wealth=Math.round(wealth());r.netChange=r.wealth-r.openingWealth;}}
+function life45AppendRangeText(serial,kind,text){life45Append(state,serial,kind,text);}
+function life45JournalSelected(){return ui.journalSerial||life45Serial(state);}
+function life45JournalNav(delta){var all=state.dailyJournal||[],cur=life45JournalSelected(),ix=-1;for(var i=0;i<all.length;i++)if(all[i].serial===cur)ix=i;if(ix<0)ix=all.length-1;var next=all[Math.max(0,Math.min(all.length-1,ix+delta))];if(next)ui.journalSerial=next.serial;render();window.scrollTo(0,0);}
+function life45JournalPick(serial){ui.journalSerial=Number(serial)||life45Serial(state);render();window.scrollTo(0,0);}
+function life45JournalPageHtml(){var today=life45Serial(state),sel=life45JournalSelected(),r=life45FindRecord(state,sel),pending=(state.pendingLifeEvents||[]),html='<div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><button class="btn ghost small-btn" onclick="__journalNav(-1)">‹ اليوم السابق</button><div><h2>'+(sel===today?'إيه اللي حصل النهارده؟':'سجل اليوم')+'</h2><div class="small muted">'+(r?esc(r.title):life45DateTitle(today))+'</div></div><button class="btn ghost small-btn" onclick="__journalNav(1)"'+(sel>=today?' disabled':'')+'>اليوم التالي ›</button></div>';
+  if(!r)html+='<div class="small muted" style="margin-top:12px">مفيش سجل لليوم ده.</div>';
+  else {html+='<div class="kv"><span>اللي دخل</span><b dir="ltr">'+((r.income||0)>0?'+':'')+fmt(r.income||0)+' ج.م</b></div><div class="kv"><span>اللي خرج</span><b dir="ltr">'+((r.expenses||0)>0?'−':'')+fmt(r.expenses||0)+' ج.م</b></div><div class="kv"><span>صافي الثروة النهارده</span><b dir="ltr">'+(r.netChange>0?'+':'')+fmt(r.netChange||0)+' ج.م</b></div><div class="small muted">الثروة آخر اليوم: '+fmt(r.wealth||0)+' ج.م · الرصيد: '+fmt(r.cash||0)+' ج.م</div>';
+    if(r.personal&&r.personal.length){html+='<h3 style="margin-top:16px">أحداث شخصية</h3>';for(var p=0;p<r.personal.length;p++)html+='<div class="journal-line">'+esc(r.personal[p])+'</div>';}
+    if(r.world&&r.world.length){html+='<h3 style="margin-top:16px">أخبار العالم والسوق</h3>';for(var w=0;w<r.world.length;w++)html+='<div class="journal-line">'+esc(r.world[w])+'</div>';}
+    if(r.business&&r.business.length){html+='<h3 style="margin-top:16px">أخبار شغلك وشركاتك</h3>';for(var b=0;b<r.business.length;b++)html+='<div class="journal-line">'+esc(r.business[b])+'</div>';}
+    if(r.entries&&r.entries.length){html+='<h3 style="margin-top:16px">ملخص اليوم</h3>';for(var x=0;x<r.entries.length;x++)html+='<div class="journal-line">'+esc(r.entries[x])+'</div>';}}
+  var due=[];for(var q=0;q<pending.length;q++)if(!pending[q].resolved)due.push(pending[q]);if(due.length){html+='<div class="panel" style="margin-top:14px"><h3>قرار محتاجك</h3>';for(var e=0;e<due.length;e++){var ev=due[e];html+='<div class="asset"><div><div class="asset-name">'+esc(ev.title)+' · '+esc(life45DateTitle(ev.serial))+'</div><div class="card-text">'+esc(ev.story)+'</div></div></div>';for(var oi=0;oi<ev.options.length;oi++){var op=ev.options[oi];html+='<button class="btn ghost" style="width:100%;margin-top:7px" onclick="__life45Choice(\''+esc(ev.id)+'\','+oi+')">'+esc(op.label)+'</button>';}}html+='</div>';}
+  var history=(state.dailyJournal||[]).slice().sort(function(a,b){return b.serial-a.serial;});html+='<div class="panel"><h3>سجل الأيام</h3><div class="small muted">الأيام المسجلة: '+history.length+(state.firstMillionGameYear?' · أول مليون في السنة '+state.firstMillionGameYear:'')+'</div><div class="journal-days">';for(var h=0;h<Math.min(12,history.length);h++)html+='<button class="btn ghost small-btn" onclick="__journalPick('+history[h].serial+')">'+esc(history[h].title)+'</button>';html+='</div></div></div>';return html;}
+function life45SettingsHtml(){var mode=state.economyMode||'realistic';return '<div class="panel"><h2>إعدادات أسلوب اللعب</h2><div class="small muted">تقدر تغيّر النظام في أي وقت. التغيير مايمسحش تقدمك.</div><div class="asset"><div><div class="asset-name">واقعي'+(mode==='realistic'?' · الحالي':'')+'</div><div class="small muted">هو الافتراضي: نمو أبطأ، مصاريف وضرايب وفايدة ديون، وتأثير السوق أوضح.</div></div><button class="btn small-btn" onclick="__life45Mode(\'realistic\')">اختار واقعي</button></div><div class="asset"><div><div class="asset-name">سريع'+(mode==='fast'?' · الحالي':'')+'</div><div class="small muted">يرجع سرعة النمو والأرقام القريبة من النسخ القديمة.</div></div><button class="btn small-btn" onclick="__life45Mode(\'fast\')">اختار سريع</button></div></div>'+(state.firstMillionGameYear?'<div class="panel"><h3>سجل تقدمك</h3><div>وصلت لأول مليون في السنة '+state.firstMillionGameYear+' من اللعب.</div></div>':(state.firstMillionBefore45?'<div class="panel"><h3>سجل تقدمك</h3><div>كنت وصلت للمليون قبل نسخة 4.5، والسنة الدقيقة مش موجودة في سجل اللعب القديم.</div></div>':''));}
+function life45SetMode(mode){if(mode!=='fast'&&mode!=='realistic')return;state.economyMode=mode;addLog('أسلوب اللعب بقى '+(mode==='realistic'?'واقعي':'سريع')+'.');life45BusinessAppend(life45Serial(state),'تم تغيير أسلوب اللعب إلى '+(mode==='realistic'?'واقعي':'سريع')+'.');saveState();render();}
+function life45CosmicHtml(){if(!life45CosmicUnlocked())return '';var defs=[{k:'mars',name:'شركة على المريخ',cost:250000000000,inc:4500000,text:'إنتاج وتجارب على المريخ، أرباح طويلة المدى ومخاطر عالية.'},{k:'asteroid',name:'تعدين كويكبات',cost:400000000000,inc:7000000,text:'استخراج معادن نادرة من كويكب قريب.'},{k:'solar',name:'محطة طاقة مدارية',cost:600000000000,inc:10000000,text:'محطة شمسية في المدار تبيع الطاقة للأرض.'}];var owned=state.cosmicProjects||[],html='<div class="panel"><h3>الاقتصاد الكوني · اتفتح في المرحلة '+(goalProgress().index+1)+'</h3><div class="small muted">الشركات والمشروعات دي مابتظهرش قبل المرحلة العاشرة. الاستثمار طويل الأجل وممكن يخسر.</div>';for(var i=0;i<defs.length;i++){var d=defs[i],found=owned.some(function(x){return x.k===d.k;});html+='<div class="asset"><div><div class="asset-name">'+esc(d.name)+'</div><div class="small muted">'+esc(d.text)+'</div></div><div style="text-align:left"><div class="asset-val">'+fmt(d.cost)+' ج.م</div>'+(found?'<span class="badge">شغال</span>':'<button class="btn small-btn" onclick="__life45Cosmic(\''+d.k+'\')">استثمر</button>')+'</div></div>';}html+='</div>';return html;}
+function life45CosmicBuy(key){if(!life45CosmicUnlocked()){toast('المشروعات دي لسه مقفولة.');return;}var defs={mars:{name:'شركة على المريخ',cost:250000000000,inc:4500000},asteroid:{name:'تعدين كويكبات',cost:400000000000,inc:7000000},solar:{name:'محطة طاقة مدارية',cost:600000000000,inc:10000000}},d=defs[key];if(!d)return;if((state.cosmicProjects||[]).some(function(x){return x.k===key;})){toast('المشروع ده شغال عندك بالفعل.');return;}if(balance()<d.cost){toast('محتاج '+fmt(d.cost)+' ج.م للمشروع ده.');return;}if(!payAmount(d.cost,'مشروع كوني: '+d.name))return;state.cosmicProjects.push({k:key,name:d.name,capital:d.cost,value:d.cost,inc:d.inc,boughtYear:state.yearNo});life45WorldAppend(life45Serial(state),'بدأ مشروع كوني: '+d.name+' بتكلفة '+fmt(d.cost)+' ج.م.');addLog('بدأ مشروع كوني: '+d.name+'.');saveState();render();}
+function life45CosmicIncome(days,lines){if(!state.cosmicProjects||!state.cosmicProjects.length)return;var factor=life45Mod('assetIncome')*life45ReturnMultiplier(wealth()),income=0;for(var i=0;i<state.cosmicProjects.length;i++){var p=state.cosmicProjects[i];income+=Math.round(p.inc*days*factor);}if(income>0){state.cash+=income;lines.push('مشروعات الفضاء: +'+fmt(income)+' ج.م');}}
+function life45StartupNews(serial,oldCount){var n=(state.startupCompanies||[]).length-oldCount;if(n>0)life45BusinessAppend(serial,'ظهرت '+n+' شركة جديدة في سوق السنة '+state.yearNo+'.');}
+function life45CosmicValue(){var a=state.cosmicProjects||[],n=0;for(var i=0;i<a.length;i++)n+=a[i].value||a[i].capital||0;return n;}
+function life45AddDailyPersonalOnStart(){if(state&&(!state.pendingLifeEvents||!state.pendingLifeEvents.length)){life45QueueEvent(life45Serial(state));state.nextPersonalEventDay=life45Serial(state)+4+Math.floor(Math.random()*4);}}
+function life45WorldNewsHtml(){var a=(state.worldNews||[]).slice(0,4);if(!a.length)return '';var out='<div class="panel"><h3>آخر أخبار السوق</h3>';for(var i=0;i<a.length;i++)out+='<div class="journal-line"><b>'+esc(a[i].title)+'</b> · '+esc(a[i].text)+'</div>';return out+'</div>';}
+function life45DailyPageAlias(){return life45JournalPageHtml();}
+function life45RenderError(){return '';}
+window.__journalNav=life45JournalNav;
+window.__journalPick=life45JournalPick;
+window.__life45Choice=life45ResolveEvent;
+window.__life45Mode=life45SetMode;
+window.__life45Cosmic=life45CosmicBuy;
+
+window.__journalNav=life45JournalNav;window.__journalPick=life45JournalPick;window.__life45Choice=life45ResolveEvent;window.__life45Mode=life45SetMode;window.__life45Cosmic=life45CosmicBuy;
 loadAgeEvents();
 state = loadState();
-if(state){ seenRebuild(); }
-if(state){ catchUp(); }
+if(state){ life45DailyInitialize(state,false,true);ui.tab='day';ui.journalSerial=null;seenRebuild(); }
+if(state){ catchUp();life45DailyInitialize(state,false,false);saveState(); }
 lastPhase = state ? phaseNow() : null;
 render();
 if(document.addEventListener){
